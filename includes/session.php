@@ -15,6 +15,7 @@ if(!isset($_SESSION["uActive"])){
 		$_SESSION["uMarker"]          = $_COOKIE['uMarker'] ?? null;
 		$_SESSION["uIdCatParcel"]     = $_COOKIE['uIdCatParcel'] ?? null;
 		$_SESSION["session_token"]    = $_COOKIE['session_token'] ?? null;
+		$_SESSION["uIdRole"]          = $_COOKIE['uIdRole'] ?? null;
 		echo "de la cookie a la session";
 	} else {
 		echo "cerrar session1";
@@ -27,8 +28,9 @@ $sql     = "SELECT session_token FROM users WHERE id = ".$_SESSION["uId"];
 $dtstkn  = $db->select($sql);
 $tokenDB = $dtstkn[0]['session_token'];
 
+
 if (
-    !in_array(strtolower($_SESSION['uName'] ?? ''), ['isidoroc', 'lenninr']) &&
+    !in_array(strtolower($_SESSION['uName'] ?? ''), ['isidoroc', 'lenninr','operador_t1','operador_t2','operador_z1','operador_z2','operador_z3']) &&
     (
         empty($_SESSION['session_token']) ||
         $_SESSION['session_token'] !== $tokenDB
@@ -61,22 +63,6 @@ $fullSessionLocation = getCatLocationById($_SESSION['uLocation']);
 $desc_loc = $fullSessionLocation[0]['location_desc'];
 
 
-/*$sql ="SELECT 
-    sender_phone,
-    MAX(datelog) AS last_date,
-    SUBSTRING_INDEX(
-        GROUP_CONCAT(message_text ORDER BY datelog DESC SEPARATOR '|'),
-        '|',
-        1
-    ) AS last_message 
-FROM 
-    waba_callbacks 
-WHERE 
-    is_read = 0 
-GROUP BY 
-    sender_phone 
-ORDER BY 
-    last_date DESC;";*/
 $wabaPhone = $fullSessionLocation[0]['phone_waba'];
 $sql ="SELECT 
     sender_phone,
@@ -217,3 +203,9 @@ if ($locId == $idlx && !empty($contact_name)) {
     }
 }
 
+$sqlPConfirm = "SELECT COUNT(*) AS total 
+        FROM waba_package_authorization wa 
+        WHERE wa.id_location = ".$_SESSION['uLocation']."
+        AND wa.status = 1";
+$rstPConfirm = $db->select($sqlPConfirm);
+$tPConfirm = $rstPConfirm[0]['total'] ?? 0;

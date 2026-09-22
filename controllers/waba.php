@@ -668,4 +668,43 @@ LIMIT 50
 		echo json_encode($jsonRst);
 	break;
 
+case 'releaseAuthorizedPackages':
+
+    $packages = $_POST['packages'] ?? [];
+
+    if (empty($packages) || !is_array($packages)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'No se recibieron paquetes.'
+        ]);
+        exit;
+    }
+
+    $released = 0;
+
+    foreach ($packages as $idPackage) {
+
+        $idPackage = intval($idPackage);
+
+        if ($idPackage <= 0) {
+            continue;
+        }
+
+        $sql = "UPDATE waba_package_authorization
+                SET status = 2
+                WHERE id_package = $idPackage";
+
+        $rst = $db->sqlPure($sql, false);
+
+        $released++;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'message' => "Se procesaron $released paquete(s).",
+        'total' => $released
+    ]);
+
+break;
+
 }

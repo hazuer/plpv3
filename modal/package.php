@@ -125,14 +125,31 @@
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label for="id_status"><b>Estatus:</b></label>
+                                <?php
+                                $uIdRole = $_SESSION['uIdRole'];
+                                $statuses = [
+                                    1  => 'Nuevo',
+                                    2  => 'Mensaje Enviado',
+                                    4  => 'Devuelto',
+                                    5  => 'Confirmado',
+                                    6  => 'Error al enviar mensaje',
+                                    7  => 'Contactado',
+                                    8  => 'Devolución en Proceso',
+                                    9  => 'Asignado a Repartidor',
+                                    10 => 'En Ruta',
+                                    11 => 'Entrega Fallida'
+                                ];
+                                if ($uIdRole == 3) {
+                                    $statuses[3] = 'Entregado';
+                                    $permitidos = [9,10,3,11,8];
+                                }
+                                ?>
                                 <select name="id_status" id="id_status" class="form-control">
-                                    <option value="1">Nuevo</option>
-                                    <option value="2">Mensaje Enviado</option>
-                                    <option value="4">Devuelto</option>
-                                    <option value="5">Confirmado</option>
-                                    <option value="6">Error al enviar mensaje</option>
-                                    <option value="7">Contactado</option>
-                                    <option value="8">Devolución en Proceso</option>
+                                    <?php foreach ($statuses as $id => $nombre): ?>
+                                        <?php if ($uIdRole != 3 || in_array($id, $permitidos)): ?>
+                                            <option value="<?= $id ?>"><?= $nombre ?></option>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>

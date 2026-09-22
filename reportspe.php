@@ -145,14 +145,39 @@ if(isset($rParcel)){
                                                 echo "<div class='row'>";
                                                 if (count($result) > 0) {
                                                     $total_count = 0;
-
                                                     foreach ($result as $item) {
-                                                        $total_count += intval($item['count']); // Convertir a entero antes de sumar
+                                                        $total_count += intval($item['count']);
                                                     }
-
+                                                    // Calcular paquetes pendientes (NO cuentan para la meta del 95%)
+                                                    $pendientes = 0;
+                                                    foreach ($result as $item) {
+                                                        if (in_array($item['id_status'], [1,2,6,7,9,10,11])) {
+                                                            $pendientes += intval($item['count']);
+                                                        }
+                                                    }
+                                                    $entregados = $total_count - $pendientes;
+                                                    $porcentajeEntregado = ($total_count > 0)
+                                                        ? round(($entregados / $total_count) * 100, 1)
+                                                        : 0;
+                                                    $meta95 = ceil($total_count * 0.95);
+                                                    $faltan95 = max(0, $meta95 - $entregados);
                                                     echo "<div class='col-md-6'>
-                                                    <table class='table table-striped table-bordered nowrap table-hover' cellspacing='0' style='width:100%'>
-                                                    <tr><td colspan='6'>Paquetes registrados el día $current_date, Total:<b> ".$total_count." (100%)</b></td></tr>";
+                                                    <table class='table table-striped table-bordered nowrap table-hover' cellspacing='0' style='width:100%'>";
+                                                    if ($current_date == date('Y-m-d')) {
+                                                        echo "<tr>
+                                                                <td colspan='6'>
+                                                                    Paquetes registrados el día $current_date, Total: <b>$total_count (100%)</b><br>
+                                                                    <h6>Entregados: <b>$entregados ($porcentajeEntregado%)</b></h6><br>
+                                                                    <h6>Faltan para llegar al <b>95%: $faltan95 paquete(s)</b></h6>
+                                                                </td>
+                                                            </tr>";
+                                                    } else {
+                                                        echo "<tr>
+                                                                <td colspan='6'>
+                                                                    Paquetes registrados el día $current_date, Total: <b>$total_count (100%)</b>
+                                                                </td>
+                                                            </tr>";
+                                                    }
                                                     foreach ($result as $row) {
                                                         $p= round(((100/$total_count)*$row["count"]),1);
                                                         if($row["id_status"]==3){

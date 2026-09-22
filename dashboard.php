@@ -16,7 +16,7 @@ $sql = "SELECT
 p.id_package 
 FROM package p 
 WHERE 1 
-AND p.id_location IN ($id_location)
+AND p.id_location IN ($id_location) 
 AND p.id_status IN(1,2,5,6,7,8)";
 $tpackages = $db->select($sql);
 
@@ -27,8 +27,6 @@ WHERE 1
 AND p.id_location IN ($id_location)";
 $tpre = $db->select($sqlpre);
 
-$rParcel     = $_POST['rParcel'] ?? 99;
-$andParcelIn = " AND p.id_cat_parcel IN (1,2,3)";
 // Obtener el día actual del mes
 $diaHoy       = date('j');
 // Obtener el último día del mes actual con el día actual del mes
@@ -46,6 +44,15 @@ $f1   = $fini . ' 00:00:00';
 $ffin = $diaFinal->format('Y-m-d');
 $f2   = $ffin . ' 23:59:59';
 
+$rParcel   = $_POST['rParcel'] ?? 99;
+$andParcelIn = "";
+if(isset($rParcel)){
+	if($rParcel!=99){
+		$andParcelIn = " AND p.id_cat_parcel IN ($rParcel)";
+	}else{
+		$andParcelIn = " AND p.id_cat_parcel IN (1,2,3)";
+	}
+}
 $sql2="SELECT 
     p.id_status, 
     s.status_desc, 
@@ -415,8 +422,33 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                             <div class="col-md-8 col-lg-8">
                                 <div class="white_shd full" style="display: block !important;">
                                     <div class="full graph_head">
-                                        <div class="heading1 margin_0">
-                                            <h2><?php echo "Avance de entrega hoy: " . $ultimoD ; ?></h2>
+                                        <div class="heading1 margin_0 w-100" style="text-align: center;">
+                                            <form id="frm-reports" action="<?php echo BASE_URL;?>/dashboard.php" method="POST">
+                                                <div class="row">
+                                                    <div class="col-md-7">
+                                                        <div class="form-group">
+                                                            <h5 class="mb-0">
+                                                                <?php echo "Avance de entrega hoy: " . $ultimoD ; ?>
+                                                            </h5>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-md-3">
+                                                        <div class="form-group">
+                                                            <select name="rParcel" id="rParcel" class="form-control">
+                                                                <option value="99" <?php echo ($rParcel==99) ? 'selected': ''; ?>>Todas</option>
+                                                                <option value="1" <?php echo ($rParcel==1) ? 'selected': ''; ?>>J&T</option>
+                                                                <option value="2" <?php echo ($rParcel==2) ? 'selected': ''; ?>>IMILE</option>
+                                                                <option value="3" <?php echo ($rParcel==3) ? 'selected': ''; ?>>CNMEX</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-md-1"><br>
+                                                        <div class="form-group" style="margin-top: -19px;">
+                                                            <button type="submit" class="btn btn-success" title="Filtrar" data-dismiss="modal">Filtrar</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </form>
                                         </div>
                                     </div>
                                     <div class="full graph_revenue" style="display: block !important;">
@@ -430,9 +462,33 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                                                      <div class="row">
                                                         <div class='col-md-6'>
                                                             <?php
+                                                           //$current_date = date('Y-m-d');
+                                                            $total_count = 0;
+                                                            foreach ($rst as $item) {
+                                                                $total_count += intval($item['count']);
+                                                            }
+                                                            // Calcular paquetes pendientes (NO cuentan para la meta del 95%)
+                                                            $pendientes = 0;
+                                                            foreach ($rst as $item) {
+                                                                if (in_array($item['id_status'], [1,2,6,7,9,10,11])) {
+                                                                    $pendientes += intval($item['count']);
+                                                                }
+                                                            }
+                                                            $entregados = $total_count - $pendientes;
+                                                            $porcentajeEntregado = ($total_count > 0)
+                                                                ? round(($entregados / $total_count) * 100, 1)
+                                                                : 0;
+                                                            $meta95 = ceil($total_count * 0.95);
+                                                            $faltan95 = max(0, $meta95 - $entregados);
                                                             // Crear la tabla HTML
                                                             echo "<table class='table table-striped table-bordered nowrap table-hover' cellspacing='0' style='width:100%'>";
-                                                            echo "<tr><th colspan='3' style='text-align:center;'>Total: ".$tpm." paquetes</th></tr>";
+                                                                echo "<tr>
+                                                                        <td colspan='6'>
+                                                                            <h6>Paquetes registrados el día $ultimoD, Total: <b>$total_count (100%)</b></h6><br>
+                                                                            <h6>Entregados: <b>$entregados ($porcentajeEntregado%)</b></h6><br>
+                                                                            <h6>Faltan para llegar al <b>95%: $faltan95 paquete(s)</b></h6>
+                                                                        </td>
+                                                                    </tr>";
                                                             echo "<tr><th>Estatus</th><th>Total</th><th>Porcentaje</th></tr>";
 
                                                             // Recorrer el arreglo y generar las filas de la tabla

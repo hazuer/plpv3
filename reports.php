@@ -1,7 +1,8 @@
 <?php
 session_start();
 define( '_VALID_MOS', 1 );
-
+//error_reporting(E_ALL);
+//ini_set('display_errors', '1');
 
 require_once('includes/configuration.php');
 require_once('includes/DB.php');
@@ -16,6 +17,7 @@ $rGuia    = $_POST['rGuia'] ?? null;
 $rFolio   = $_POST['rFolio'] ?? null;
 $rTelefono = $_POST['rTelefono'] ?? null;
 $rParcel   = $_POST['rParcel'] ?? 99;
+$rRepartidor = $_POST['rRepartidor'] ?? 99;
 
 $rFIniLib    = $_POST['rFIniLib'] ?? date('Y-m-d');
 $rFFinLib    = $_POST['rFFinLib'] ?? date('Y-m-d');
@@ -25,7 +27,7 @@ if(isset($rFstatus)){
 	if($rFstatus!='99'){
 		$andStatusIn = " AND p.id_status IN ($rFstatus)";
 	}else{
-		$andStatusIn =" AND p.id_status IN (1,2,3,4,5,6,7,8)";
+		$andStatusIn =" AND p.id_status IN (1,2,3,4,5,6,7,8,9,10,11)";
 	}
 }
 
@@ -63,6 +65,13 @@ if(isset($rParcel)){
 	}
 }
 
+$andRepartidor = "";
+if(isset($rRepartidor)){
+	if($rRepartidor!=99){
+		$andRepartidor = " AND p.assigned_user_id IN ($rRepartidor)";
+	}
+}
+
 $sql = "SELECT 
 p.id_package,
 cl.location_desc,
@@ -93,7 +102,9 @@ p.v_date,
 uv.user user_rotulo,
 p.address,
 p.cp,
-p.id_location 
+p.id_location,
+ur.user assigned_user_name,
+p.assigned_date 
 FROM package p 
 LEFT JOIN cat_contact cc ON cc.id_contact=p.id_contact 
 LEFT JOIN cat_status cs ON cs.id_status=p.id_status 
@@ -104,6 +115,7 @@ LEFT JOIN users ud ON ud.id = p.d_user_id
 LEFT JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel 
 LEFT JOIN cat_contact_type cct ON cct.id_contact_type = cc.id_contact_type 
 LEFT JOIN users uv ON uv.id = p.v_user_id 
+LEFT JOIN users ur ON ur.id = p.assigned_user_id 
 WHERE 1 
 AND p.id_location IN ($id_location) 
 $andStatusIn 
@@ -113,6 +125,7 @@ $andFolio
 $andTelefono 
 $andFechasLiberacion 
 $andParcelIn 
+$andRepartidor 
 ORDER BY p.id_package DESC";
 $packages = $db->select($sql);
 ?>
@@ -160,7 +173,18 @@ $packages = $db->select($sql);
 
 									<form id="frm-reports" action="<?php echo BASE_URL;?>/reports.php" method="POST">
 										<div class="row">
-											<div class="col-md-3">
+											<div class="col-md-2">
+												<div class="form-group">
+													<label for="rParcel"><b>Paquetería:</b></label>
+													<select name="rParcel" id="rParcel" class="form-control">
+														<option value="99" <?php echo ($rParcel==99) ? 'selected': ''; ?>>Todas</option>
+														<option value="1" <?php echo ($rParcel==1) ? 'selected': ''; ?>>J&T</option>
+														<option value="2" <?php echo ($rParcel==2) ? 'selected': ''; ?>>IMILE</option>
+														<option value="3" <?php echo ($rParcel==3) ? 'selected': ''; ?>>CNMEX</option>
+													</select>
+												</div>
+											</div>
+											<div class="col-md-2">
 												<div class="form-group">
 													<label for="rFstatus"><b>Estatus:</b></label>
 													<select name="rFstatus" id="rFstatus" class="form-control">
@@ -173,6 +197,9 @@ $packages = $db->select($sql);
 														<option value="6" <?php echo ($rFstatus==6) ? 'selected': ''; ?>>Error al enviar mensaje</option>
 														<option value="7" <?php echo ($rFstatus==7) ? 'selected': ''; ?>>Contactado</option>
 														<option value="8" <?php echo ($rFstatus==8) ? 'selected': ''; ?>>Devolución en Proceso</option>
+														<option value="9" <?php echo ($rFstatus==9) ? 'selected': ''; ?>>Asignado a Repartidor</option>
+														<option value="10" <?php echo ($rFstatus==10) ? 'selected': ''; ?>>En Ruta</option>
+														<option value="11" <?php echo ($rFstatus==11) ? 'selected': ''; ?>>Entrega Fallida</option>
 													</select>
 												</div>
 											</div>
@@ -188,7 +215,7 @@ $packages = $db->select($sql);
 													<input type="date" class="form-control" name="rFFin" id="rFFin" value="<?php echo $rFFin; ?>">
 												</div>
 											</div>
-											<div class="col-md-3">
+											<div class="col-md-2">
 												<div class="form-group">
 													<label for="rGuia"><b>Guía:</b></label>
 													<input type="text" class="form-control" name="rGuia" id="rGuia" value="<?php echo $rGuia; ?>" autocomplete="off">
@@ -202,17 +229,6 @@ $packages = $db->select($sql);
 											</div>
 										</div>
 										<div class="row">
-											<div class="col-md-3">
-												<div class="form-group">
-													<label for="rParcel"><b>Paquetería:</b></label>
-													<select name="rParcel" id="rParcel" class="form-control">
-														<option value="99" <?php echo ($rParcel==99) ? 'selected': ''; ?>>Todas</option>
-														<option value="1" <?php echo ($rParcel==1) ? 'selected': ''; ?>>J&T</option>
-														<option value="2" <?php echo ($rParcel==2) ? 'selected': ''; ?>>IMILE</option>
-														<option value="3" <?php echo ($rParcel==3) ? 'selected': ''; ?>>CNMEX</option>
-													</select>
-												</div>
-											</div>
 											<div class="col-md-2">
 												<div class="form-group">
 													<label for="rTelefono"><b>Télefono:</b></label>
@@ -229,6 +245,31 @@ $packages = $db->select($sql);
 												<div class="form-group">
 													<label for="rFFinLib"><b>Fecha Fin Entrega:</b></label>
 													<input type="date" class="form-control" name="rFFinLib" id="rFFinLib" value="<?php echo $rFFinLib; ?>">
+												</div>
+											</div>
+											<div class="col-md-2">
+												<div class="form-group">
+													<label for="rRepartidor"><b>Repartidor:</b></label>
+													<select name="rRepartidor" id="rRepartidor" class="form-control">
+														<option value="99">Todos</option>
+														<?php
+														$sql = "SELECT 
+																	id,
+																	full_name 
+																FROM users 
+																WHERE id_location_default IN ($id_location) 
+																AND id_role = 3 
+																AND status = 1 
+																ORDER BY full_name";
+														$repartidores = $db->select($sql);
+														foreach ($repartidores as $rep) {
+															    $selected = ($rep['id'] == $rRepartidor) ? 'selected' : '';
+																echo '<option value="'.$rep['id'].'" '.$selected.'>'
+																	.htmlspecialchars($rep['full_name']).'
+																</option>';
+														}
+														?>
+													</select>
 												</div>
 											</div>
 											<div class="col-md-1"><br>
@@ -270,6 +311,8 @@ $packages = $db->select($sql);
 												<th>address</th>
 												<th>cp</th>
 												<th>id_location</th>
+												<th>assigned_user_name</th>
+												<th>assigned_date</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -314,6 +357,8 @@ $packages = $db->select($sql);
 												<td><?php echo $d['address']; ?></td>
 												<td><?php echo $d['cp']; ?></td>
 												<td><?php echo $d['id_location']; ?></td>
+												<td><?php echo $d['assigned_user_name']; ?></td>
+												<td><?php echo $d['assigned_date']; ?></td>
 												</tr>
 											<?php endforeach; ?>
 										</tbody>

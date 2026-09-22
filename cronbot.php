@@ -9,8 +9,6 @@ require_once('includes/configuration.php');
 require_once('includes/DBW.php');
 date_default_timezone_set('America/Mexico_City');
 
-
-
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 
 $dataLocation = ["1","2"];
@@ -34,8 +32,10 @@ foreach ($dataLocation as $location) {
     LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact 
     WHERE p.id_location IN ($id_location) 
     AND p.id_status IN (2) 
+    AND p.id_cat_parcel IN(1) 
     GROUP BY cc.phone
     ";
+ 
     $packages = $db->select($sql);
     
     foreach ($packages as $data) {
@@ -55,7 +55,19 @@ foreach ($dataLocation as $location) {
             $aun_no_24hrs = (strtotime($dateNow) - strtotime($datelog)) < 86400;
             if ($aun_no_24hrs) {
                 
-                $respuestaHorario = getHorarioHoy($horarioJson);
+                // $respuestaHorario = getHorarioHoy($horarioJson);
+                $horarios = json_decode($horarioJson, true);
+                $dias = [
+                    'Monday'    => 'lunes',
+                    'Tuesday'   => 'martes',
+                    'Wednesday' => 'miercoles',
+                    'Thursday'  => 'jueves',
+                    'Friday'    => 'viernes',
+                    'Saturday'  => 'sabado',
+                    'Sunday'    => 'domingo'
+                ];
+                $diaHoy = $dias[date('l')];
+                $horaCierre = $horarios[$diaHoy]['close'] ?? '';
 
                 $phone10 = substr($from, -10);
                 $sql = "SELECT
@@ -67,25 +79,43 @@ foreach ($dataLocation as $location) {
                     INNER JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel 
                 WHERE 
                     cc.phone IN('".$phone10."') 
-                    AND p.id_status NOT IN(3,4,8)";
+                    AND p.id_cat_parcel IN(1) 
+                    AND p.id_status NOT IN(3,4,8) 
+                    AND p.id_location IN ($id_location) ";
 
                 $rst   = $db->select($sql);
                 $total = count($rst);
-                $txtGuias="Total de paquetes listos para recoger: ".$total."\n";
+                $txtGuias="📄 Datos de tu pedido\nTotal: ".$total."\n";
                 if ($total >= 1) {
                     foreach ($rst as $row) {
-                        $txtGuias .= "- ".$row['parcel']."\n*".$row['tracking']."*\n";
+                        $txtGuias .= "- ".$row['parcel']."-".$row['tracking']."\n";
                     }
                 }
                 logger("dateNow: ".$dateNow);
                 logger("datelog: ".$datelog);
                 logger("valor aun_no_24hrs: ".$aun_no_24hrs);
                 logger("Aun no han pasado 24 hrs para: ".$from);
-                $texto="Hola ✋ \n
- Solo para recordarte que tu pedido sigue listo para recoger en:\n*".($infoLocation[0]['address'] ?? '')."*\nPara ver cómo llegar, solo haz clic aquí:\n" . ($infoLocation[0]['address_share'] ?? '') . "\nNuestro horario de atención es:\n".$respuestaHorario."\nPuedes acudir por tu paquete en cualquier momento dentro de ese horario.\n".$txtGuias."¡Te esperamos pronto!";
-logger("from: ".$from);
-logger("texto: ".$texto);
-                sendText($from, $token, $phoneNumberId, $texto, $wabaPhone,$enableBot);
+                $tomorrow = date("d/m/Y", strtotime("+1 days"));
+                $texto = "";
+                $texto .= "📦 *Recordatorio J&T Express - ".$location_desc ."*\n\n";
+                $texto .= "Hola 👋\n\n";
+                $texto .= "Te recordamos que tu paquete estará disponible *únicamente el día de hoy* hasta las *".$horaCierre." hrs*.\n\n";
+                $texto .= "⚠️ Si no puedes recogerlo dentro del horario establecido, tu paquete será *devuelto al remitente* el día de mañana *".$tomorrow."*.\n\n";
+                $texto .= "Si no te es posible pasar hoy, puedes *autorizar a Paquetería Los Pinos para recibir tu paquete en tu nombre*. De esta forma evitaremos su devolución al remitente y, una vez recibido, te notificaremos la nueva fecha y horario en que estará disponible para su recolección.\n\n";
+                $texto .= "¿Deseas autorizar a Paquetería Los Pinos para recibir tu paquete?\n\n";
+                $texto .= $txtGuias."\n\n";
+
+                $buttons = [
+                    [
+                        "id" => "autorizar_paquete",
+                        "title" => "✅ Sí, autorizo"
+                    ]
+                ];
+
+                sendInteractiveButtons($from,$token,$phoneNumberId,$wabaPhone,$texto,$buttons,$enableBot);
+                logger("from: ".$from);
+                logger("texto: ".$texto);
+                //sendText($from, $token, $phoneNumberId, $texto, $wabaPhone,$enableBot);
             }else{
                 //var_dump("Ya pasaron 24 hrs para: ".$from);
             }   
@@ -93,7 +123,110 @@ logger("texto: ".$texto);
         usleep(500000); // 0.5 segundos
     }
 }
+function sendInteractiveButtons($from, $token, $phoneNumberId, $wabaPhone, $bodyText, $buttons, $enableBot = 1) {
+    global $db;
 
+    usleep(200000);
+
+    if ($enableBot == 0) {
+        logger("Bot deshabilitado desde cat_location.");
+        return;
+    }
+
+    $buttonsList = [];
+
+    foreach ($buttons as $btn) {
+        $buttonsList[] = [
+            "type" => "reply",
+            "reply" => [
+                "id" => $btn["id"],
+                "title" => $btn["title"]
+            ]
+        ];
+    }
+
+    $payload = [
+        "messaging_product" => "whatsapp",
+        "to" => $from,
+        "type" => "interactive",
+        "interactive" => [
+            "type" => "button",
+            "body" => [
+                "text" => $bodyText
+            ],
+            "action" => [
+                "buttons" => $buttonsList
+            ]
+        ]
+    ];
+
+    logger("infoButtons: " . json_encode($buttons));
+
+    $button_titles = array_map(function($b) {
+        return $b['title'];
+    }, $buttons);
+
+    $concatenado = $bodyText . " | " . implode(" | ", $button_titles);
+
+    $url = "https://graph.facebook.com/v23.0/$phoneNumberId/messages";
+
+    $ch = curl_init($url);
+
+    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+        "Authorization: Bearer $token",
+        "Content-Type: application/json"
+    ]);
+
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+
+    $response = curl_exec($ch);
+
+    curl_close($ch);
+
+    logger("Botones interactivos enviados: " . $response);
+
+    $decoded = json_decode($response, true);
+
+    if (isset($decoded['messages'][0]['id'])) {
+
+        $message_id = $decoded['messages'][0]['id'];
+        $date = date("Y-m-d H:i:s");
+
+        $sql = "INSERT INTO waba_callbacks 
+        (
+            datelog,
+            sender_phone,
+            message_id,
+            message_text,
+            raw_json,
+            is_read,
+            read_at,
+            read_by,
+            source,
+            sent_by
+        ) 
+        VALUES 
+        (
+            '$date',
+            '$wabaPhone',
+            '$message_id',
+            '" . addslashes($concatenado) . "',
+            '" . addslashes($response) . "',
+            1,
+            '$date',
+            21,
+            'bot',
+            21
+        )";
+
+        $db->sqlPure($sql, false);
+    }
+
+    return $response;
+}
+/*
 function sendText($to, $token, $phoneNumberId, $text, $wabaPhone,$enableBot=1) {
     global $db;
     if ($enableBot == 0) {
@@ -133,7 +266,7 @@ function sendText($to, $token, $phoneNumberId, $text, $wabaPhone,$enableBot=1) {
         VALUES ('$date', '$wabaPhone', '$message_id', '".addslashes($text)."', '".addslashes($response)."',1,'$date', $read_by,'bot',$sent_by)";
         $db->sqlPure($sql, false);
     }
-}
+}*/
 
 function getHorarioHoy($jsonHorario) {
     // Decodificar JSON
@@ -170,7 +303,7 @@ function getHorarioHoy($jsonHorario) {
         $horario_hoy = $horarios[strtolower($hoy_es)];
     }
 
-    $texto_hoy = "*Hoy $hoy_es: ";
+    $texto_hoy = "*📅 Hoy $hoy_es: ";
     if ($horario_hoy) {
         $texto_hoy .= "de {$horario_hoy['open']} hrs. a {$horario_hoy['close']} hrs.*";
     } else {
@@ -203,9 +336,10 @@ function getHorarioHoy($jsonHorario) {
         $texto_manana .= "cerrado";
     }
 
-    return $texto_hoy . $texto_manana;
+    // return $texto_hoy . $texto_manana;
+    return $texto_hoy;
 }
 
 function logger($msg){
-    file_put_contents('cronbot.txt', date("Y-m-d H:i:s").":".print_r($msg, true) . PHP_EOL, FILE_APPEND);
+    //file_put_contents('cronbot.txt', date("Y-m-d H:i:s").":".print_r($msg, true) . PHP_EOL, FILE_APPEND);
 }

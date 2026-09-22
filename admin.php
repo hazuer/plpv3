@@ -137,10 +137,18 @@ $text_enable_bot = ($enable_bot==1) ? "Desactivar Bot":"Activar Bot";
 							<div class="card w-100 shadow-sm mb-4">
 
 								<!-- Cabecera -->
-								<div class="card-header text-center bg-light">
+								<div class="card-header bg-light position-relative text-center">
 									<h4 class="mb-0" style="font-weight:bold; font-size:28px; color:#333;">
 										<?php echo $initial; ?>:<?php echo count($packages); ?>
 									</h4>
+
+									<button
+										type="button"
+										class="btn btn-sm position-absolute btn-uncheck-all"
+										style="top:50%; right:10px; transform:translateY(-50%);"
+										title="Desmarcar todo <?php echo $initial; ?>">
+										<i class="fa fa-eraser fa-lg text-danger"></i>
+									</button>
 								</div>
 
 								<!-- Body (etiquetas JT, CN, IM) -->

@@ -32,7 +32,7 @@ switch ($_REQUEST['option']) {
 				if(isset($user[0]['id'])) {
 					// start user by device
 					$idUser = $user[0]['id'];
-					if($idUser != 4){
+					if (!in_array($idUser, [4, 28, 29, 30, 31, 32])) {
 						$deviceId = trim($_POST['device_id'] ?? '');
 
 						if(empty($deviceId)){
@@ -96,7 +96,8 @@ switch ($_REQUEST['option']) {
 					$_SESSION["uIdCatParcel"]     = 1;
 					$_SESSION['session_token']    = $token;
 					$_SESSION["uLocationDefault"] = $user[0]['id_location_default'];
-					$result                = ['success' => 'true'];
+					$_SESSION["uIdRole"]          = $user[0]['id_role'];
+					$result                       = ['success' => 'true','idRole'=>$user[0]['id_role']];
 
 					$dtkn['session_token'] = $token;
 					$dtkn['last_login']    = date("Y-m-d H:i:s");

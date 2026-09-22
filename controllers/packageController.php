@@ -155,7 +155,7 @@ switch ($_POST['option']) {
 						die();
 					}
 
-					if($data['id_status'] == 4 ){
+					if($data['id_status'] == 4 || $data['id_status'] ==3){
 						$data['d_date']     = date("Y-m-d H:i:s");
 						$data['d_user_id']  = $_SESSION["uId"];
 					}
@@ -1250,6 +1250,12 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 				$listEstatus = "";
 				$dateBetween = "AND p.tracking IN (".$textAreatracking.") ";
 				break;
+
+			case 'sinRegistro':
+				$nameTypeMode='sinRegistro';
+				$listEstatus = "";
+				$dateBetween = "";
+				break;
 		}
 
 		$result = [
@@ -1259,24 +1265,37 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 
 		// Incluir la biblioteca PHPBarcode
 		require_once('../includes/barcode.php');
+		$codigos = [];
 
-		$sql ="SELECT 
-			p.tracking 
-		FROM 
-			package p 
-		LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact 
-		LEFT JOIN cat_status cs ON cs.id_status = p.id_status 
-		LEFT JOIN users uc ON uc.id = p.c_user_id 
-		LEFT JOIN cat_location cl ON cl.id_location = p.id_location 
-		LEFT JOIN users un ON un.id = p.n_user_id 
-		LEFT JOIN users ud ON ud.id = p.d_user_id 
-		WHERE 1 
-			AND p.id_location IN ($id_location) 
-			$listEstatus 
-			$dateBetween 
-			$parcelIn 
-		ORDER BY p.id_package DESC";
-		$codigos = $db->select($sql);
+		if ($_POST['type_mode'] == 'sinRegistro') {
+			// Los códigos se toman directamente del textarea
+			foreach ($lineasTat as $linea) {
+				$tracking = trim(str_replace('"', '', $linea));
+				if (!empty($tracking)) {
+					$codigos[] = [
+						'tracking' => $tracking
+					];
+				}
+			}
+		} else {
+			$sql ="SELECT 
+				p.tracking 
+			FROM 
+				package p 
+			LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact 
+			LEFT JOIN cat_status cs ON cs.id_status = p.id_status 
+			LEFT JOIN users uc ON uc.id = p.c_user_id 
+			LEFT JOIN cat_location cl ON cl.id_location = p.id_location 
+			LEFT JOIN users un ON un.id = p.n_user_id 
+			LEFT JOIN users ud ON ud.id = p.d_user_id 
+			WHERE 1 
+				AND p.id_location IN ($id_location) 
+				$listEstatus 
+				$dateBetween 
+				$parcelIn 
+			ORDER BY p.id_package DESC";
+			$codigos = $db->select($sql);
+		}
 		if(count($codigos)==0){
 			$result = [
 				'success'   => 'false',
@@ -1286,7 +1305,7 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 			echo json_encode($result);
 			return;
 		}
-
+	
 		$archivos = array();
 		// Iterar sobre cada código y generar el código de barras correspondiente
 		$c=1;

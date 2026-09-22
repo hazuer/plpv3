@@ -8,8 +8,14 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 //require_once('includes/session.php');
 
 if(isset($_SESSION["uActive"])){
-	header('Location: '.BASE_URL.'/dashboard.php');
-	die();
+    if($_SESSION["uIdRole"]==3){
+        header('Location: '.BASE_URL.'/packages.php');
+        die();
+    }else{
+        header('Location: '.BASE_URL.'/dashboard.php');
+        die();
+    }
+	
 }
 ?>
 <!DOCTYPE html>

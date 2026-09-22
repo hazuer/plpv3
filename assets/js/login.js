@@ -58,7 +58,11 @@ $(document).ready(function() {
 					return;
 				}
 				if(response.success==='true'){
-					window.location.href = `${base_url}/dashboard.php`;
+					if(response.idRole==3){
+						window.location.href = `${base_url}/packages.php`;
+					}else{
+						window.location.href = `${base_url}/dashboard.php`;
+					}
 				}else{
 					swal("Error!", "Usuario/Contraseña incorrecto", "warning");
 				return false;

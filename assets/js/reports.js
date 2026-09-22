@@ -60,7 +60,9 @@ $(document).ready(function () {
 			{ title: `Usuario que Rotuló`, name: `user_rotulo`, data: `user_rotulo` },     //21
 			{ title: `Dirección`, name: `address`, data: `address` },         //22
 			{ title: `CP`, name: `cp`, data: `cp` },          //23
-			{ title: `id_location`, name: `id_location`, data: `id_location` }          //24
+			{ title: `id_location`, name: `id_location`, data: `id_location` },          //24
+			{ title: `Asignado a`, name: `assigned_user_name`, data: `assigned_user_name` }, //25
+			{ title: `Fecha Asignación`, name: `assigned_date`, data: `assigned_date` } //26
 		],
 		'order': [[14, 'desc']]
 	});

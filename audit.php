@@ -34,6 +34,9 @@ $rowEmpty  = ["id_package"    => "0" ,
 	"user_rotulo"   => "",
 	"address"       => "",
 	"cp"       => "",
+	"id_location"   => "",
+	"assigned_user_name" => "",
+	"assigned_date" => ""
 ];
 
 foreach ($lineasTat as $linea) {
@@ -94,18 +97,21 @@ foreach ($lineasTat as $linea) {
 			uv.user user_rotulo,
 			p.address,
 			p.cp,
-			p.id_location 
-		FROM
-			package p
-		LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact
-		LEFT JOIN cat_status cs ON cs.id_status = p.id_status
-		LEFT JOIN users uc ON uc.id = p.c_user_id
-		LEFT JOIN cat_location cl ON cl.id_location = p.id_location
-		LEFT JOIN users un ON un.id = p.n_user_id
-		LEFT JOIN users ud ON ud.id = p.d_user_id
-		LEFT JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel
-		LEFT JOIN cat_contact_type cct ON cct.id_contact_type = cc.id_contact_type
-		LEFT JOIN users uv ON uv.id = p.v_user_id
+			p.id_location,
+			ur.user assigned_user_name,
+			p.assigned_date 
+		FROM 
+			package p 
+		LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact 
+		LEFT JOIN cat_status cs ON cs.id_status = p.id_status 
+		LEFT JOIN users uc ON uc.id = p.c_user_id 
+		LEFT JOIN cat_location cl ON cl.id_location = p.id_location 
+		LEFT JOIN users un ON un.id = p.n_user_id 
+		LEFT JOIN users ud ON ud.id = p.d_user_id 
+		LEFT JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel 
+		LEFT JOIN cat_contact_type cct ON cct.id_contact_type = cc.id_contact_type 
+		LEFT JOIN users uv ON uv.id = p.v_user_id 
+		LEFT JOIN users ur ON ur.id = p.assigned_user_id 
 		WHERE
 			1
 			AND p.tracking IN('$linea')";
@@ -210,6 +216,8 @@ foreach ($lineasTat as $linea) {
 												<th>address</th>
 												<th>cp</th>
 												<th>id_location</th>
+												<th>assigned_user_name</th>
+												<th>assigned_date</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -254,6 +262,8 @@ foreach ($lineasTat as $linea) {
 											<td><?php echo $d['address']; ?></td>
 											<td><?php echo $d['cp']; ?></td>
 											<td><?php echo $d['id_location']; ?></td>
+											<td><?php echo $d['assigned_user_name']; ?></td>
+											<td><?php echo $d['assigned_date']; ?></td>
 											</tr>
 											<?php endforeach; ?>
 										</tbody>

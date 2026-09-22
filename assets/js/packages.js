@@ -384,7 +384,7 @@ $(document).ready(function () {
 
 		if (phone.val().trim() === '0000000000') {
 			swal("Atención!", "* El número de télefono (0000000000) no es válido", "error");
-			return;
+			//return;
 		}
 
 		let validarG = $('#checkG').is(':checked') ? 1 : 0;
@@ -1240,6 +1240,10 @@ $(document).ready(function () {
 							title: `Ingresa Código(s) Barra(s) \n ${lblLocation} - ${lblParcel}`,
 							content: createTextArea(),  // Función para crear el calendario
 							buttons: {
+								 noRegistro: {
+									text: "Sin registro",
+									value: "sinRegistro"
+								},
 								confirm: {
 									text: "Generar",
 									value: "generar"
@@ -1249,6 +1253,11 @@ $(document).ready(function () {
 							if (dateValue === 'generar' && $('#txtBarcode').val() != "") {
 								let txtBarcode = $('#txtBarcode').val();
 								createBarCode('manual', idParcel, '', txtBarcode);
+							}
+
+							if (dateValue === "sinRegistro") {
+								let txtBarcode = $('#txtBarcode').val();
+								createBarCode('sinRegistro', idParcel, '', txtBarcode);
 							}
 						});
 						break;

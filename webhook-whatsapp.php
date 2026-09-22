@@ -343,6 +343,115 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             enableDisableBot($from, 0);
                             return;
                         }
+                        if ($buttonId === "autorizar_paquete") {
+                            // 1. Obtener teléfono de 10 dígitos
+                            $phone10 = substr($from, -10);
+                            // 2. Buscar último template enviado
+                            $sqlTemplate = "SELECT 
+                                                id_log, 
+                                                datelog, 
+                                                message_id, 
+                                                raw_json 
+                                            FROM waba_callbacks 
+                                            WHERE raw_json LIKE '%".$from."%' 
+                                            AND source = 'template' 
+                                            ORDER BY id_log DESC 
+                                            LIMIT 1";
+
+                            $template = $db->select($sqlTemplate);
+                            $templateMessageId = '';
+
+                            if (!empty($template)) {
+                                $templateMessageId = $template[0]['message_id'];
+                            }
+
+                            // 3. Buscar paquetes del cliente
+                            $idLocation = (int)$infoLocation[0]['id_location'];
+                            $sqlPackages = "SELECT 
+                                                p.id_package, 
+                                                p.tracking, 
+                                                p.id_location, 
+                                                p.id_cat_parcel, 
+                                                cp.parcel 
+                                            FROM package p 
+                                            INNER JOIN cat_contact cc 
+                                                ON cc.id_contact = p.id_contact 
+                                            INNER JOIN cat_parcel cp 
+                                                ON cp.id_cat_parcel = p.id_cat_parcel 
+                                            WHERE cc.phone = '".$phone10."' 
+                                            AND p.id_cat_parcel IN (1) 
+                                            AND p.id_status NOT IN (3,4,8) 
+                                            AND p.id_location = ".$idLocation;
+
+                            $packages = $db->select($sqlPackages);
+                            // 4. Validar paquetes
+                            if (empty($packages)) {
+                                $texto = "⚠️ No encontramos paquetes pendientes asociados a este número.";
+                                sendText($from,$token,$phoneNumberId,$texto,$wabaPhone,$enableBot);
+                                enableDisableBot($from, 0);
+                                return;
+                            }
+
+                            // 5. Guardar autorización
+                            $authorizationDate = date("Y-m-d H:i:s");
+
+                            foreach ($packages as $package) {
+
+                                $id_package = (int)$package['id_package'];
+                                $tracking = addslashes($package['tracking']);
+                                $id_location = (int)$package['id_location'];
+                                $id_cat_parcel = (int)$package['id_cat_parcel'];
+
+                                $sqlAuthorization = "INSERT INTO waba_package_authorization 
+                                (
+                                    id_package,
+                                    tracking,
+                                    phone,
+                                    id_location,
+                                    id_cat_parcel,
+                                    authorization_date,
+                                    template_message_id,
+                                    button_message_id,
+                                    status 
+                                ) 
+                                VALUES 
+                                (
+                                    $id_package,
+                                    '$tracking',
+                                    '$phone10',
+                                    $id_location,
+                                    $id_cat_parcel,
+                                    '$authorizationDate',
+                                    '".addslashes($templateMessageId)."',
+                                    '".addslashes($message_id)."',
+                                    1
+                                ) 
+                                ON DUPLICATE KEY UPDATE 
+                                    authorization_date = VALUES(authorization_date), 
+                                    button_message_id = VALUES(button_message_id), 
+                                    template_message_id = VALUES(template_message_id), 
+                                    status = 1";
+                                $db->sqlPure($sqlAuthorization, false);
+                            }
+
+                            // 6. Respuesta al cliente
+                            $texto = "✅ *Autorización recibida*\n\n";
+                            $texto .= "Gracias por autorizar a Paquetería Los Pinos para recibir tu paquete en tu nombre.\n\n";
+                            $texto .= "📅 En breve te enviaremos la nueva fecha y horario para su recolección.\n\n";
+                            $texto .= "¡Gracias por tu confianza!";
+
+                            sendText(
+                                $from,
+                                $token,
+                                $phoneNumberId,
+                                $texto,
+                                $wabaPhone,
+                                $enableBot
+                            );
+                            enableDisableBot($from, 0);
+
+                            return;
+                        }
 
                         #TODO: btn_confirmar_no
                     }
@@ -510,7 +619,8 @@ function getHorarioHoy($jsonHorario) {
         $texto_manana .= "cerrado";
     }
 
-    return $texto_hoy . $texto_manana;
+    //return $texto_hoy . $texto_manana;
+    return $texto_hoy;
 }
 
 function sendText($to, $token, $phoneNumberId, $text, $wabaPhone,$enableBot=1) {

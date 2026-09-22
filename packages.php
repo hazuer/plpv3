@@ -7,46 +7,92 @@ require_once('includes/DB.php');
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 $id_location = $_SESSION['uLocation'];
+$uIdRole = $_SESSION['uIdRole'];
+if($uIdRole == 3){
+	$sql = "SELECT 
+	p.id_package,
+	p.tracking,
+	cc.phone,
+	p.id_location,
+	p.c_date,
+	p.folio,
+	DATEDIFF(NOW(), p.c_date) tdt,
+	cc.contact_name receiver,
+	cs.id_status,
+	IF(cs.id_status=6,'color:#DC143C;', '') colorErrorMessage,
+	cs.status_desc,
+	p.note,
+	IF(p.n_date IS NULL,'', (SELECT DATE_FORMAT(n.n_date, '%m-%d') FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1)) n_date,
+	(SELECT count(n.id_notification) FROM notification n WHERE n.id_package IN(p.id_package)) t_sms_sent,
+	p.id_contact,
+	(SELECT 
+		CASE 
+			WHEN DATEDIFF(NOW(), n.n_date) = 0 OR DATEDIFF(NOW(), n.n_date) = 1 THEN '' 
+			WHEN DATEDIFF(NOW(), n.n_date) = 2 THEN 'background-color: #FFFF99;' 
+			WHEN DATEDIFF(NOW(), n.n_date) >= 3 THEN 'background-color: #FF9999;' 
+			ELSE 'sin color' 
+		END AS color 
+	FROM notification n 
+	WHERE n.id_package IN (p.id_package) 
+	ORDER BY n.id_notification ASC 
+	LIMIT 1) styleCtrlDays,
+	(SELECT DATEDIFF(NOW(), n_date) FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1) dcolor,
+	p.marker,
+	(SELECT count(e.id_evidence) FROM evidence e WHERE e.id_package IN(p.id_package)) t_evidence,
+	p.id_cat_parcel,
+	cp.parcel 
+	FROM package p 
+	LEFT JOIN cat_contact cc ON cc.id_contact=p.id_contact 
+	LEFT JOIN cat_status cs ON cs.id_status=p.id_status 
+	LEFT JOIN cat_parcel cp ON cp.id_cat_parcel=p.id_cat_parcel 
+	WHERE 1 
+	AND p.id_location IN ($id_location) 
+	AND p.id_status IN(9,10,11) 
+	AND p.assigned_user_id=".$_SESSION['uId']." 
+	";
+}else{
+	$sql = "SELECT 
+	p.id_package,
+	p.tracking,
+	cc.phone,
+	p.id_location,
+	p.c_date,
+	p.folio,
+	DATEDIFF(NOW(), p.c_date) tdt,
+	cc.contact_name receiver,
+	cs.id_status,
+	IF(cs.id_status=6,'color:#DC143C;', '') colorErrorMessage,
+	cs.status_desc,
+	p.note,
+	IF(p.n_date IS NULL,'', (SELECT DATE_FORMAT(n.n_date, '%m-%d') FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1)) n_date,
+	(SELECT count(n.id_notification) FROM notification n WHERE n.id_package IN(p.id_package)) t_sms_sent,
+	p.id_contact,
+	(SELECT 
+		CASE 
+			WHEN DATEDIFF(NOW(), n.n_date) = 0 OR DATEDIFF(NOW(), n.n_date) = 1 THEN '' 
+			WHEN DATEDIFF(NOW(), n.n_date) = 2 THEN 'background-color: #FFFF99;' 
+			WHEN DATEDIFF(NOW(), n.n_date) >= 3 THEN 'background-color: #FF9999;' 
+			ELSE 'sin color' 
+		END AS color 
+	FROM notification n 
+	WHERE n.id_package IN (p.id_package) 
+	ORDER BY n.id_notification ASC 
+	LIMIT 1) styleCtrlDays,
+	(SELECT DATEDIFF(NOW(), n_date) FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1) dcolor,
+	p.marker,
+	(SELECT count(e.id_evidence) FROM evidence e WHERE e.id_package IN(p.id_package)) t_evidence,
+	p.id_cat_parcel,
+	cp.parcel 
+	FROM package p 
+	LEFT JOIN cat_contact cc ON cc.id_contact=p.id_contact 
+	LEFT JOIN cat_status cs ON cs.id_status=p.id_status 
+	LEFT JOIN cat_parcel cp ON cp.id_cat_parcel=p.id_cat_parcel 
+	WHERE 1 
+	AND p.id_location IN ($id_location) 
+	AND p.id_status IN(1,2,5,6,7,8,9,10,11) 
+	";
+}
 
-$sql = "SELECT 
-p.id_package,
-p.tracking,
-cc.phone,
-p.id_location,
-p.c_date,
-p.folio,
-DATEDIFF(NOW(), p.c_date) tdt,
-cc.contact_name receiver,
-cs.id_status,
-IF(cs.id_status=6,'color:#DC143C;', '') colorErrorMessage,
-cs.status_desc,
-p.note,
-IF(p.n_date IS NULL,'', (SELECT DATE_FORMAT(n.n_date, '%m-%d') FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1)) n_date,
-(SELECT count(n.id_notification) FROM notification n WHERE n.id_package IN(p.id_package)) t_sms_sent,
-p.id_contact,
-(SELECT 
-    CASE 
-        WHEN DATEDIFF(NOW(), n.n_date) = 0 OR DATEDIFF(NOW(), n.n_date) = 1 THEN '' 
-        WHEN DATEDIFF(NOW(), n.n_date) = 2 THEN 'background-color: #FFFF99;' 
-        WHEN DATEDIFF(NOW(), n.n_date) >= 3 THEN 'background-color: #FF9999;' 
-        ELSE 'sin color' 
-    END AS color 
-FROM notification n 
-WHERE n.id_package IN (p.id_package) 
-ORDER BY n.id_notification ASC 
-LIMIT 1) styleCtrlDays,
-(SELECT DATEDIFF(NOW(), n_date) FROM notification n WHERE n.id_package IN(p.id_package) ORDER BY id_notification ASC LIMIT 1) dcolor,
-p.marker,
-(SELECT count(e.id_evidence) FROM evidence e WHERE e.id_package IN(p.id_package)) t_evidence,
-p.id_cat_parcel,
-cp.parcel 
-FROM package p 
-LEFT JOIN cat_contact cc ON cc.id_contact=p.id_contact 
-LEFT JOIN cat_status cs ON cs.id_status=p.id_status 
-LEFT JOIN cat_parcel cp ON cp.id_cat_parcel=p.id_cat_parcel 
-WHERE 1 
-AND p.id_location IN ($id_location)
-AND p.id_status IN(1,2,5,6,7,8)";
 $packages = $db->select($sql);
 
 $sqlTemp     = "SELECT id_template,template FROM cat_template WHERE id_location IN ($id_location) AND type_template IN(1) LIMIT 1";
@@ -155,6 +201,15 @@ $templateMsj   = $user[0]['template'];
 				background-color: #D4EDDA; /* Cambiar el color de fondo al pasar el cursor */
 			}
 		}
+		/*@media only screen and (max-width: 768px) {
+
+    #confirmg {
+        display: none !important;
+    }
+    .btn-liberar {
+        display: none !important;
+    }
+}*/
         </style>
         <script>
     function truncateText() {

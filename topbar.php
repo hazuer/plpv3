@@ -31,6 +31,7 @@
             <button type="button" id="sidebarCollapse" class="sidebar_toggle">
                 <i class="fa fa-chevron-right"></i>
             </button>
+
             <!-- Logo -->
             <!--<div class="logo_section">
                 <a href="index.html"><img class="img-responsive" src="images/logo/logo.png" alt="#" /></a>
@@ -40,13 +41,14 @@
             $colorActiveMenu = '';
             $nameOptionMenu      = '';
             if($pagina=='packages'){ $colorActiveMenu="#2196f3"; $nameOptionMenu='Paquetes'; }
-            if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates'){$colorActiveMenu="#009688"; $nameOptionMenu='WhatsApp'; }
-            if($pagina=='reports' || $pagina=='reportspe'|| $pagina=='prereg' || $pagina=='audit'){ $colorActiveMenu="#673ab7"; $nameOptionMenu='Reportes'; }
+            if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates' || $pagina=='p_confirm'){$colorActiveMenu="#009688"; $nameOptionMenu='WhatsApp'; }
+            if($pagina=='reports' || $pagina=='reportspe'|| $pagina=='prereg' || $pagina=='audit' || $pagina=='grouped'){ $colorActiveMenu="#673ab7"; $nameOptionMenu='Reportes'; }
             if($pagina=='contacts'){ $colorActiveMenu="#e91e63"; $nameOptionMenu='Contactos'; }
             if($pagina=='admin'){ $colorActiveMenu="#ff9800"; $nameOptionMenu='Admin'; }
             ?>
             <div class="left_topbar" style="margin-left:0px;">
                 <div class="icon_info">
+                <?php if($_SESSION["uIdRole"]!=3){ ?>
                     <ul class="user_profile_dd" style="display: <?php echo $display; ?>">
                         <li style="background-color: <?php echo $colorActiveMenu;?> !important;"> <!-- #15283c !important -->
                             <a class="dropdown-toggle" data-toggle="dropdown">
@@ -68,7 +70,7 @@
                                     <a href="#" id="btn-sync"><span>Guías no liberadas</span></a>
                                 <?php
                                 }
-                                if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates'){
+                                if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates' || $pagina=='p_confirm'){
                                 ?>
                                  	<!--mesajes-->
 									<a href="whatsapp.php"><span>Chats</span></a>
@@ -76,14 +78,16 @@
                                     <a href="admin_templates.php"><span>Admin plantillas meta</span></a>
 									<a href="#" id="waba-template"><span>Envío de mensajes meta</span></a>
                                     <a href="status_meta.php"><span>Estatus mensajes enviados</span></a>
+                                    <a href="p_confirm.php"><span>Confirmación de paquetes</span></a>
                                 <?php
                                 }
-                                 if($pagina=='reports' || $pagina=='reportspe'|| $pagina=='prereg' || $pagina=='audit'){
+                                 if($pagina=='reports' || $pagina=='reportspe'|| $pagina=='prereg' || $pagina=='audit' || $pagina=='grouped'){
                                     ?>
                                     <a href="reports.php"><span>Reporte personalizado</span></a>
 									<a href="reportspe.php"><span>Porcentaje entrega</span></a>
 									<a href="prereg.php"><span>Sin rotular</span></a>
 									<a href="audit.php"><span>Auditoria</span></a>
+                                    <a href="grouped.php"><span>Agrupados</span></a>
                                 <?php
                                 }
                                 if($pagina=='contacts'){
@@ -119,21 +123,33 @@
                             </div>
                         </li>
                     </ul>
+                <?php } ?>
                 </div>
             </div>
+            <?php if($_SESSION["uIdRole"]!=3){ ?>
             <input type="text" class="search_input" placeholder="Rotular/Verificar" id="vGuia">
+            <?php } ?>
             <!-- Menú de iconos y usuario a la derecha -->
             <div class="right_topbar">
                 <div class="icon_info">
                     <ul>
-                        <li><a href="#" id="btn-test"><i class="fa fa-mobile blue1_color fa-lg"></i></a></li>
-                        <!-- <li><a href="#" id="btn-scan-ocr"><i class="fa fa-mobile blue1_color fa-lg"></i></a></li> -->
+                        <?php if($_SESSION["uIdRole"]==3){ ?>
+                        <li><a href="#" id="btn-load-package"><i class="fa fa fa-upload blue1_color fa-lg"></i></a></li>
+                        <?php } ?>
+                        <?php if($_SESSION["uIdRole"]!=3){ ?>
+                        <!-- <li><a href="#" id="btn-test"><i class="fa fa-mobile blue1_color fa-lg"></i></a></li> -->
                         <li><a href="#" id="btn-scan-qr"><i class="fa fa-qrcode blue1_color fa-lg"></i></a></li>
+                        <?php } ?>
                         <?php 
                         if($totalMensajeSinLeer>0){
                         ?>
                         <li><a href="whatsapp.php"><i class="fa fa-whatsapp green_color fa-lg"></i><span class="badge online_animation"><?php
                          echo $totalMensajeSinLeer;
+                        }
+                        if($tPConfirm>0){
+                        ?>
+                        <li><a href="p_confirm.php"><i class="fa fa-flag-o green_color fa-lg"></i><span class="badge online_animation"><?php
+                         echo $tPConfirm;
                         }
                         ?></span></a></li>
                     </ul>
