@@ -656,6 +656,7 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                                                         document.getElementById('statusChart').insertAdjacentHTML('afterend', '<p>No hay estatus para mostrar.</p>');
                                                     } else {
                                                         const ctx = document.getElementById('statusChart').getContext('2d');
+                                                        
 
                                                         // Colores fijos por estatus
                                                         const statusColors = {

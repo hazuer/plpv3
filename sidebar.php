@@ -49,21 +49,26 @@ switch ($_SESSION["uId"]) {
    <div class="sidebar_blog_2">
       <h4>Panel</h4>
       <ul class="list-unstyled components">
+         <?php if($_SESSION["uIdRole"]!=3){ ?>
          <li>
             <a href="dashboard.php" class="onclikload"><i class="fa fa-dashboard blue2_color"></i> <span>Dashboard</span></a>
          </li>
+         <?php } ?>
          <li>
             <a href="packages.php" class="onclikload"><i class="fa fa-cubes blue1_color"></i> <span>Paquetes</span></a>
          </li>
+         <?php if($_SESSION["uIdRole"]==1){ ?>
          <li>
             <a href="m1.php"><i class="fa fa-map purple_color"></i> <span>CedisMap</span></a>
          </li>
+         <?php } ?>
          <li>
             <a href="m2.php"><i class="fa fa-truck purple_color"></i> <span>OnRoute</span></a>
          </li>
          <li>
             <a href="whatsapp.php" class="onclikload"><i class="fa fa-whatsapp green_color"></i> <span>WhatsApp</span></a>
          </li>
+         <?php if($_SESSION["uIdRole"]!=3){ ?>
 		 <li>
             <a href="reports.php" class="onclikload"><i class="fa fa-bar-chart purple_color"></i> <span>Reportes</span></a>
          </li>
@@ -73,6 +78,7 @@ switch ($_SESSION["uId"]) {
          <li>
             <a href="admin.php" class="onclikload"><i class="fa fa-gears  yellow_color"></i> <span>Admin</span></a>
          </li>
+         <?php } ?>
          <li>
 			   <a href="#" id="logoff"><i class="fa fa-sign-out orange_color"></i> <span>Salir</span></a>
 		   </li>

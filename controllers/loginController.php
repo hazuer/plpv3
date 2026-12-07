@@ -32,7 +32,7 @@ switch ($_REQUEST['option']) {
 				if(isset($user[0]['id'])) {
 					// start user by device
 					$idUser = $user[0]['id'];
-					if (!in_array($idUser, [4, 28, 29, 30, 31, 32])) {
+					/*if (!in_array($idUser, [4, 28, 29, 30, 31, 32])) {
 						$deviceId = trim($_POST['device_id'] ?? '');
 
 						if(empty($deviceId)){
@@ -86,7 +86,7 @@ switch ($_REQUEST['option']) {
 						$upd = [];
 						$upd['last_access'] = date('Y-m-d H:i:s');
 						$db->update('user_devices',	$upd,"id = ".$device[0]['id']);
-					}
+					}*/
 					///end auth by user+device
 					$token = bin2hex(random_bytes(32)); // token único
 					$_SESSION["uId"]       = $user[0]['id'];
@@ -120,7 +120,7 @@ switch ($_REQUEST['option']) {
 				echo json_encode($result);
 				die();
 			} catch (Exception $e) {
-				echo json_encode( 'Exception caught: ',  $e->getMessage(), "\n");
+				echo json_encode(['error' => 'Exception caught', 'message' => $e->getMessage()]);
 			}
 		}
 	break;

@@ -55,6 +55,7 @@
 
 <script src="<?php echo BASE_URL;?>/assets/js/libraries/sweetalert.min.js"></script>
 <script src="<?php echo BASE_URL;?>/assets/js/functions.js?version=<?php echo time();?>"></script>
+<script src="<?php echo BASE_URL;?>/assets/js/scan-pre-qr.js?version=<?php echo time();?>"></script>
 <script src="<?php echo BASE_URL;?>/assets/js/libraries/html5-qrcode.min.js"></script>
 <!-- <script src="<?php echo BASE_URL;?>/assets/js/ocr.js?version=<?php echo time();?>"></script> -->
 <script src="<?php echo BASE_URL;?>/assets/js/qr-ocr-flow.js?version=<?php echo time();?>"></script>

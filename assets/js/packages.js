@@ -87,6 +87,19 @@ $(document).ready(function () {
 	});
 	$("#tbl-packages_filter label").append(clearButton);
 
+	// Botón para cargar todos los estatus (incluye 5 y 6) o volver a la vista ligera
+	if (uIdRoleP != 3) {
+		let allTitle = showAllStatus ? 'Ocultar estatus 5 y 6' : 'Cargar todos (incluye estatus 5 y 6)';
+		let allIcon  = showAllStatus ? 'fa-eye-slash' : 'fa-list';
+		let allButton = $(`<span id="btn-load-all" title="${allTitle}" style="cursor: pointer;">&nbsp;<i class="fa ${allIcon} fa-lg" aria-hidden="true"></i></span>`);
+		allButton.click(function () {
+			let url = new URL(window.location.href);
+			url.searchParams.set('all', showAllStatus ? '0' : '1');
+			window.location.href = url.toString();
+		});
+		$("#tbl-packages_filter label").append(allButton);
+	}
+
 	$("#btn-first-package, #btn-add-package,#btn-add-package-1").click(function (e) {
 		let fechaFormateada = getCurrentDate();
 		let row = {

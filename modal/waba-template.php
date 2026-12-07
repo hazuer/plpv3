@@ -65,6 +65,7 @@
                                 <option value="1">Nuevo</option>
                                 <option value="2">Mensaje Enviado (Recordatorio)</option>
                                 <option value="5">Confirmados (Recordatorio)</option>
+                                <option value="6">Error al Enviar M. (Reprocesar)</option>
                             </select>
                         </div>
                     </div>
@@ -91,7 +92,7 @@
                                         </div>
                                         <div class="col-md-2">
                                             <span draggable="true" class="badge badge-pill badge-info" style="cursor: pointer;" data-toggle="tooltip" data-placement="top" valor="<?php echo $infoLocation[0]['address'].', '.$infoLocation[0]['address_share'];?>" title="<?php echo $infoLocation[0]['address'].', '.$infoLocation[0]['address_share'];?>">
-                                                <i class="fa fa-map-marker"></i> dirección
+                                                <i class="fa fa-map-marker"></i> dir. comp.
                                             </span>
                                         </div>
                                         <div class="col-md-2">

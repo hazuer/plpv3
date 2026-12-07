@@ -8,6 +8,14 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 $id_location = $_SESSION['uLocation'];
 $uIdRole = $_SESSION['uIdRole'];
+
+// Flag para cargar todos los estatus (incluye 5 y 6). Se recuerda en sesión.
+if (isset($_GET['all'])) {
+	$_SESSION['pkgShowAll'] = ($_GET['all'] == '1') ? 1 : 0;
+}
+$showAll = (!empty($_SESSION['pkgShowAll']) && $uIdRole != 3) ? 1 : 0;
+$statusList = $showAll ? '1,2,5,6,7,8,9,10,11' : '1,2,7,8,9,10,11';
+
 if($uIdRole == 3){
 	$sql = "SELECT 
 	p.id_package,
@@ -89,7 +97,7 @@ if($uIdRole == 3){
 	LEFT JOIN cat_parcel cp ON cp.id_cat_parcel=p.id_cat_parcel 
 	WHERE 1 
 	AND p.id_location IN ($id_location) 
-	AND p.id_status IN(1,2,5,6,7,8,9,10,11) 
+	AND p.id_status IN($statusList)
 	";
 }
 
@@ -132,6 +140,8 @@ $templateMsj   = $user[0]['template'];
          let largo          = `<?php echo LARGO;?>`;
          let alto           = `<?php echo ALTO;?>`;
          let rVoice         = `<?php echo $_SESSION["uVoice"]; ?>`
+         let uIdRoleP       = <?php echo (int)$uIdRole; ?>;
+         let showAllStatus  = <?php echo (int)$showAll; ?>;
          </script>
         <style>
 
