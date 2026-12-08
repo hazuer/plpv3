@@ -119,7 +119,6 @@ $templateMsj   = $user[0]['template'];
 		<link href="<?php echo BASE_URL;?>/assets/css/libraries/buttons.dataTables.min.css" rel="stylesheet">
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.buttons.min.js"></script>
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/jszip.min.js"></script>
-		<script src="<?php echo BASE_URL;?>/assets/js/libraries/pdfmake.min.js"></script>
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/buttons.html5.min.js"></script>
 		<link type="text/css" href="<?php echo BASE_URL;?>/assets/css/libraries/dataTables.checkboxes.css" rel="stylesheet"/>
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
@@ -397,7 +396,6 @@ $templateMsj   = $user[0]['template'];
 		include('modal/folio.php');
 		include('modal/template.php');
 		include('modal/package.php');
-		include('modal/release.php');
 		include('modal/sync.php');
 		include('modal/bot.php');
 		include('modal/sms-report.php');

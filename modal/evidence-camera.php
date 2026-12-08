@@ -20,7 +20,7 @@
 
             <div class="modal-header">
                 <h3 class="modal-title">
-                    <span id="modal-evidence-title"></span>
+                    <span id="modal-evidence-camera-title"></span>
                 </h3>
 
                 <button id="btn-stop-camera"

@@ -237,9 +237,7 @@ $(document).ready(function () {
 		$('#form-modal-package')[0].reset();
 		divStatus.hide();
 
-		let coincidenciasDiv = $('#coincidencias');
-		coincidenciasDiv.empty();
-		coincidenciasDiv.hide();
+		ocultarCoincidencias();
 
 		id_package.val(row.id_package);
 		$('#id_contact').val(row.id_contact);
@@ -339,9 +337,9 @@ $(document).ready(function () {
 		$('#tracking').val('');
 		$('#note').val('');
 		$('#phone').focus();
-		let coincidenciasDiv = $('#coincidencias');
-		coincidenciasDiv.empty();
-		coincidenciasDiv.hide();
+		clearTimeout(typingTimer);
+		contactRequestId++;
+		ocultarCoincidencias();
 	}
 
 	$('#phone').on('keydown', function (e) {
@@ -574,12 +572,22 @@ $(document).ready(function () {
 
 	let typingTimer; // Timer global
 	let doneTypingInterval = 800; // Tiempo en ms para detectar que el usuario terminó de escribir
+	let contactRequestId = 0; // Para ignorar respuestas de búsquedas anteriores que lleguen tarde
+
+	// Oculta la lista de coincidencias y quita su manejador de teclado.
+	// Antes el manejador se quedaba activo en toda la página y el Enter del escáner
+	// en el siguiente paquete volvía a "elegir" el destinatario anterior.
+	function ocultarCoincidencias() {
+		$('#coincidencias').empty().hide();
+		$(document).off('keydown.coincidencias');
+	}
 
 	phone.on('input', function () {
 		let input = $(this).val().replace(/\D/g, '').slice(0, 10); // solo números, máx 10 dígitos
 		$(this).val(input);
 
 		clearTimeout(typingTimer); // Cancela el temporizador anterior si sigue escribiendo
+		contactRequestId++;        // Cualquier búsqueda en curso ya no corresponde a lo escrito
 
 		typingTimer = setTimeout(() => {
 
@@ -588,7 +596,7 @@ $(document).ready(function () {
 			let coincidenciasDiv = $('#coincidencias');
 
 			if (input.length === 10) {
-				coincidenciasDiv.hide();
+				ocultarCoincidencias();
 				receiver.focus();
 				speakText('Nuevo usuario');
 				return;
@@ -598,10 +606,11 @@ $(document).ready(function () {
 			let limitDigit = (idParcel == 1 || idParcel == 3) ? 5 : 3;
 
 			if (input.length <= limitDigit) {
-				coincidenciasDiv.hide();
+				ocultarCoincidencias();
 				return;
 			}
 
+			let requestId = ++contactRequestId;
 			$.ajax({
 				url: `${base_url}/${baseController}`, // URL ficticia de la API
 				method: 'POST',
@@ -612,13 +621,16 @@ $(document).ready(function () {
 					$('#receiver').val('');
 				},
 				success: function (data) {
+					// Respuesta de una búsqueda anterior: no tocar lo que el usuario ya eligió o escribió
+					if (requestId !== contactRequestId) {
+						return;
+					}
 					let coincidencias = data.dataJson; // Supongamos que la respuesta contiene una lista de coincidencias
 					// Limpiar el contenido del div de coincidencias
-					coincidenciasDiv.empty();
+					ocultarCoincidencias();
 					$('#id_contact').val(0);
 					$('#receiver').val('');
 					if (phoneNumber.length == 10) {
-						coincidenciasDiv.hide();
 						return;
 					}
 					// Mostrar el div de coincidencias si hay coincidencias
@@ -633,8 +645,11 @@ $(document).ready(function () {
 
 						let items = $(".coincidencia-item");
 						let selectedIndex = -1;
-						$(document).off("keydown").on("keydown", function (e) {
+						// Manejador con nombre propio: solo se quita a sí mismo (antes off("keydown") quitaba todos)
+						$(document).off('keydown.coincidencias').on('keydown.coincidencias', function (e) {
 							if (items.length === 0) return;
+							// Solo con la lista visible y desde el teléfono o la propia lista
+							if (!coincidenciasDiv.is(':visible') || !$(e.target).is('#phone, .coincidencia-item')) return;
 
 							if (e.key === "ArrowDown") {
 								e.preventDefault();
@@ -647,8 +662,9 @@ $(document).ready(function () {
 								let name = selected.data('name');
 								let phoneNumber = selected.data('phone');
 								let id_contact = selected.data('idcontact');
+								e.preventDefault();
 								seleccionarCoincidencia(name, phoneNumber, id_contact, 'Enter');
-								coincidenciasDiv.hide();
+								return;
 							}
 
 							items.removeClass("selected");
@@ -669,8 +685,6 @@ $(document).ready(function () {
 						`)
 							.appendTo("head");
 
-					} else {
-						coincidenciasDiv.hide();
 					}
 				},
 				error: function (xhr, status, error) {
@@ -694,7 +708,7 @@ $(document).ready(function () {
 		$('#receiver').val(name);
 		$('#phone').val(phoneNumber);
 		$('#id_contact').val(id_contact);
-		$('#coincidencias').hide();
+		ocultarCoincidencias();
 		$('#tracking').focus();
 		if ($('#action').val() === 'new') {
 			speakText(name);
@@ -1609,7 +1623,7 @@ $(document).ready(function () {
 	});
 
 	function openEvidenceModal(config) {
-		$('#modal-evidence-title').html(config.title);
+		$('#modal-evidence-camera-title').html(config.title);
 		$('#modal-evidence-camera').modal({
 			backdrop: 'static',
 			keyboard: false

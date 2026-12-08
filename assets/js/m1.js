@@ -1,5 +1,10 @@
 const baseController = "controllers/m1Controller.php";
 $(document).ready(function () {
+    // Los días disponibles dependen del estatus: al cambiarlo se limpia la selección de días
+    $("#filtroStatus").on("changed.bs.select", function () {
+        $("#filtroDias").selectpicker("deselectAll");
+    });
+
     // Aquí solo eventos si los necesitas
     $("#btnFiltrarStatus").click(function (e) {
         e.preventDefault();
@@ -24,6 +29,25 @@ $(document).ready(function () {
             });
         }
 
+        // Días transcurridos (TD); sin selección = todos
+        ($("#filtroDias").val() || []).forEach(function (d) {
+            form.append(
+                $("<input>", {
+                    type: "hidden",
+                    name: "dias[]",
+                    value: d
+                })
+            );
+        });
+
+        form.append(
+            $("<input>", {
+                type: "hidden",
+                name: "fguias",
+                value: $("#fguias").val().trim()
+            })
+        );
+
         form.append(
             $("<input>", {
                 type: "hidden",
@@ -45,7 +69,8 @@ function cargarRepartidores() {
         type: "POST",
         dataType: "json",
         data: {
-            option: "getRepartidores"
+            option: "getRepartidores",
+            activos: 1 // solo repartidores activos para asignar
         },
         success: function(data){
             repartidor.html('<option value="">Seleccionar</option>');
@@ -56,6 +81,8 @@ function cargarRepartidores() {
                     </option>
                 `);
             });
+            // Mismo listado para la asignación manual
+            $("#manualRepartidor").html(repartidor.html());
         },
         error:function(){
             repartidor.html('<option value="">Error al cargar</option>');
@@ -139,7 +166,8 @@ async function iniciarMapaRuta() {
             tracking: pkg.tracking,
             status: pkg.status_desc,
             parcel: pkg.parcel,
-            folio: pkg.folio
+            folio: pkg.folio,
+            tdt: parseInt(pkg.tdt, 10) || 0
         });
     }
 
@@ -229,7 +257,8 @@ async function iniciarMapaRuta() {
                 position: ubicacion,
                     title:`${cliente.receiver}\n` +
                     `${cliente.address}\n` +
-                    `Paquetes: ${cliente.paquetes.length}`,
+                    `Paquetes: ${cliente.paquetes.length}\n` +
+                    `TD máx.: ${Math.max(...cliente.paquetes.map(p => p.tdt))} días`,
                 map: mapa,
                 label: {
                     text: String(cliente.paquetes.length),
@@ -262,6 +291,7 @@ async function iniciarMapaRuta() {
                             <th style="border:1px solid #ccc;padding:5px;">Guía</th>
                             <th style="border:1px solid #ccc;padding:5px;">Paquetería</th>
                             <th style="border:1px solid #ccc;padding:5px;">Estado</th>
+                            <th style="border:1px solid #ccc;padding:5px;" title="Total días desde el registro">TD</th>
                             <th style="border:1px solid #ccc;padding:5px;">Acciones</th>
                         </tr>
                     </thead>
@@ -274,6 +304,7 @@ async function iniciarMapaRuta() {
                             <td style="border:1px solid #ccc;padding:5px;">${p.tracking}</td>
                             <td style="border:1px solid #ccc;padding:5px;">${p.parcel}</td>
                             <td style="border:1px solid #ccc;padding:5px;">${p.status}</td>
+                            <td style="border:1px solid #ccc;padding:5px;text-align:center;">${p.tdt}</td>
                             <td style="border:1px solid #ccc;padding:5px;">
                                 <button onclick="infoPaquete('${p.tracking}')" class="btn btn-secondary btn-sm">
                                     <i class="fa fa-info"></i>
@@ -476,7 +507,6 @@ async function iniciarMapaRuta() {
                 data: {
                     option: "asignarPaquetes",
                     id_repartidor: idRepartidor,
-                    nombre_repartidor: nombreRepartidor,
                     paquetes: paquetes
                 },
                 beforeSend: function () {
@@ -485,16 +515,11 @@ async function iniciarMapaRuta() {
                 },
                 success: function(resp){
                     swal.close();
-                    if(resp.success){
-                        swal("Paquetes asignados","","success");
-                        setTimeout(function(){
-                            swal.close();
-                            window.location.reload();
-
-                        },2500);
-                    }else{
-                        swal("Error",resp.message,"error");
-                    }
+                    mostrarResultadoAsignacion(resp);
+                },
+                error: function(){
+                    swal.close();
+                    swal("Error","No se pudo asignar, intenta de nuevo.","error");
                 }
             });
         });
@@ -751,3 +776,140 @@ async function iniciarMapaRuta() {
 
 
 }
+// =========================
+// RESULTADO DE UNA ASIGNACIÓN (mapa o manual)
+// =========================
+function escaparHtml(txt) {
+    return $("<div>").text(txt == null ? "" : String(txt)).html();
+}
+
+function mostrarResultadoAsignacion(resp) {
+    resp = resp || {};
+    const rechazados = resp.rechazados || [];
+    let html = `<p>${escaparHtml(resp.message || "")}</p>`;
+    if (rechazados.length) {
+        html += `<div style="text-align:left;max-height:200px;overflow:auto;font-size:13px;">
+            <b>No asignadas (${rechazados.length}):</b><ul style="padding-left:18px;margin:5px 0 0;">`;
+        rechazados.forEach(r => {
+            html += `<li>${escaparHtml(r.tracking)} — ${escaparHtml(r.motivo)}</li>`;
+        });
+        html += `</ul></div>`;
+    }
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    swal({
+        title: resp.success ? "Paquetes asignados" : "No se asignó",
+        content: div,
+        icon: resp.success ? (rechazados.length ? "warning" : "success") : "error",
+        button: "Aceptar"
+    }).then(() => {
+        // Recargar para que el mapa ya no muestre lo asignado
+        if (resp.success) window.location.reload();
+    });
+}
+
+// =========================
+// ASIGNACIÓN MANUAL POR GUÍAS
+// =========================
+$(function () {
+    let idsValidosManual = [];
+
+    function reiniciarRevisionManual() {
+        idsValidosManual = [];
+        $("#manualResultado").hide().find("tbody").empty();
+        $("#manualResumen").text("");
+        $("#btnAsignarManual").prop("disabled", true).text("Asignar");
+    }
+
+    $("#btnAbrirManual").on("click", function () {
+        $("#manualGuias").val("");
+        // El listado se carga al terminar el mapa; si aún no está, se pide ahora
+        if ($("#manualRepartidor option").length <= 1) {
+            cargarRepartidores();
+        }
+        $("#manualRepartidor").val($("#repartidorSelect").val() || "");
+        reiniciarRevisionManual();
+        $("#modal-asignacion-manual").modal({ backdrop: "static" }, "show");
+    });
+
+    // Si cambian las guías hay que revisar de nuevo
+    $("#manualGuias").on("input", reiniciarRevisionManual);
+
+    $("#btnRevisarManual").on("click", function () {
+        const guias = $("#manualGuias").val().trim();
+        if (!guias) {
+            swal("Atención", "Ingresa al menos una guía.", "warning");
+            return;
+        }
+        const $btn = $(this).prop("disabled", true);
+        $.ajax({
+            url: baseController,
+            type: "POST",
+            dataType: "json",
+            data: { option: "revisarGuiasAsignacion", guias: guias }
+        }).done(function (resp) {
+            reiniciarRevisionManual();
+            if (!resp.success) {
+                swal("Atención", resp.message, "warning");
+                return;
+            }
+            const $tbody = $("#manualResultado tbody");
+            let validas = 0;
+            resp.guias.forEach((g, i) => {
+                if (g.ok) {
+                    validas++;
+                    idsValidosManual.push(g.id_package);
+                }
+                $tbody.append(`
+                    <tr class="${g.ok ? "table-success" : "table-danger"}">
+                        <td>${i + 1}</td>
+                        <td>${escaparHtml(g.tracking)}</td>
+                        <td><span style="font-weight:bold;color:${escaparHtml(g.marker || "inherit")}">${escaparHtml(g.folio || "")}</span></td>
+                        <td>${escaparHtml(g.receiver || "")}</td>
+                        <td>${escaparHtml(g.parcel || "")}</td>
+                        <td>${escaparHtml(g.status_desc || "")}</td>
+                        <td>${g.ok ? "✅ Se puede asignar" : "❌ " + escaparHtml(g.motivo)}</td>
+                    </tr>`);
+            });
+            const rechazadas = resp.guias.length - validas;
+            $("#manualResumen").html(`<b>${validas}</b> válida(s) · <b>${rechazadas}</b> no se pueden asignar`);
+            $("#manualResultado").show();
+            $("#btnAsignarManual").prop("disabled", validas === 0).text(`Asignar ${validas} válida(s)`);
+        }).fail(function () {
+            swal("Error", "No se pudieron revisar las guías.", "error");
+        }).always(function () {
+            $btn.prop("disabled", false);
+        });
+    });
+
+    $("#btnAsignarManual").on("click", function () {
+        const idRepartidor = $("#manualRepartidor").val();
+        if (!idRepartidor) {
+            swal("Atención", "Selecciona un repartidor.", "warning");
+            return;
+        }
+        if (!idsValidosManual.length) return;
+        const nombre = $("#manualRepartidor option:selected").text().trim();
+        swal({
+            title: "Confirmar asignación",
+            text: `¿Asignar ${idsValidosManual.length} paquete(s) a ${nombre}?`,
+            icon: "info",
+            buttons: { cancel: "Cancelar", confirm: { text: "Asignar", value: true } }
+        }).then((ok) => {
+            if (!ok) return;
+            $("#btnAsignarManual").prop("disabled", true);
+            $.ajax({
+                url: baseController,
+                type: "POST",
+                dataType: "json",
+                data: { option: "asignarPaquetes", id_repartidor: idRepartidor, paquetes: idsValidosManual }
+            }).done(function (resp) {
+                $("#modal-asignacion-manual").modal("hide");
+                mostrarResultadoAsignacion(resp);
+            }).fail(function () {
+                $("#btnAsignarManual").prop("disabled", false);
+                swal("Error", "No se pudo asignar, intenta de nuevo.", "error");
+            });
+        });
+    });
+});

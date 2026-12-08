@@ -13,6 +13,18 @@
 								<div id="qr-reader" style="width: 100%;"></div>
 							</div>
 						</div>
+						<!-- Resultado de la lectura PRE-QR (solo se muestra en ese modo) -->
+						<div id="pre-qr-panel" class="row" style="display:none; margin-top:10px;">
+							<div class="col-md-12">
+								<div id="pre-qr-result" class="alert alert-secondary text-center" style="font-size:18px; margin-bottom:8px;">Escanea una guía</div>
+								<div class="d-flex justify-content-between" style="font-size:14px; margin-bottom:6px;">
+									<span>Registrados: <b id="pre-qr-count-new">0</b></span>
+									<span>Ya existían: <b id="pre-qr-count-exists">0</b></span>
+									<span>Inválidos: <b id="pre-qr-count-invalid">0</b></span>
+								</div>
+								<ul id="pre-qr-list" class="list-group" style="max-height:180px; overflow-y:auto; font-size:13px;"></ul>
+							</div>
+						</div>
 					</div>
 					<div class="modal-footer">
 						<button id="close-qr-b" type="button" class="btn btn-danger" title="Close" data-dismiss="modal">Detener</button>

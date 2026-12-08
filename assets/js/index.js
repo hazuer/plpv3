@@ -26,19 +26,26 @@
                 return;
             }
 
-            let t = tracking.trim(); // Eliminar espacios en blanco al inicio y al final
+            // Eliminar espacios y normalizar a mayúsculas
+            let t = tracking.trim().toUpperCase();
 
-            let regex = /^JMX\d{12}$/;
-            if (t.length !== 15 || !regex.test(t.toUpperCase())) {
-                let mensajeError = "Número de guía";
-                if (t.length !== 15) {
-                    mensajeError += " no válido"; //length 15
-                } else {
-                    mensajeError += " no válido"; //invalid
-                }
-                swal("Atención!", mensajeError, "error");
+            // Formatos aceptados por paquetería
+            const formatos = [
+                /^JMX\d{12}$/,                      // J&T: JMX + 12 dígitos
+                /^IM\d{14}$/,                       // IMILE: IM + 14 dígitos
+                /^\d{13,14}$/,                      // IMILE: 13 o 14 dígitos
+                /^CNMEX\d{10}$/,                    // CNMEX: CNMEX + 10 dígitos
+                /^[A-Z]{2}\d{9}[A-Z]{2}(\d{9})?$/,  // CNMEX: ZH123456789MX (y con 9 dígitos extra)
+                /^YT\d{16}$/,                       // CNMEX: YT + 16 dígitos
+                /^\d{19,20}$/,                      // CNMEX: 19 o 20 dígitos
+                /^MMX[A-Z0-9]P\d{9}[A-Z0-9]$/,      // CNMEX: MMXQP123456789E
+                /^EWSTKM\d{11}[A-Z]{2}$/            // CNMEX: EWSTKM + 11 dígitos + 2 letras
+            ];
+            if (!formatos.some(function (r) { return r.test(t); })) {
+                swal("Atención!", "Número de guía no válido", "error");
                 return;
             }
+            tracking = t;
 
 			let formData = new FormData();
 			formData.append('tracking',tracking);
@@ -56,11 +63,9 @@
                 }
             })
             .done(function(response) {
-                if(response.success==='true'){
-                    swal(tracking, response.message, "success");
-                }else {
-                    swal(tracking, response.message, "warning");
-                }
+                // El servidor indica el ícono según el estatus (success, info, warning)
+                let icon = response.icon || (response.success==='true' ? 'success' : 'warning');
+                swal(tracking, response.message, icon);
                 $('.swal-button-container').hide();
                 $('#tracking').val('')
             }).fail(function(e) {

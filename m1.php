@@ -30,8 +30,61 @@ $fphone = trim($_POST['fphone'] ?? '');
 
 $statusSQL = implode(",", $status);
 
-$sql = "SELECT 
+// Días transcurridos desde el registro (igual que la columna TD de packages.php)
+$dias = [];
+if (!empty($_POST['dias'])) {
+    $dias = array_values(array_unique(array_map('intval', (array)$_POST['dias'])));
+}
+
+$andPhone = '';
+if ($fphone != '') {
+    $andPhone = " AND cc.phone LIKE '%".addslashes($fphone)."%'";
+}
+
+// Guía(s): una o varias separadas por espacio, coma, punto y coma o renglón.
+// Al buscar por guía no se toma en cuenta el estatus (se busca en todos).
+$fguias    = trim($_POST['fguias'] ?? '');
+$guiasBusq = [];
+if ($fguias !== '') {
+    $guiasBusq = array_slice(array_values(array_unique(array_filter(
+        preg_split('/[\s,;]+/', strtoupper($fguias))
+    ))), 0, 300);
+}
+$cnx = $db->getConnection();
+$andStatus = " AND p.id_status IN($statusSQL)";
+if (!empty($guiasBusq)) {
+    $andStatus = " AND p.tracking IN ('".implode("','", array_map([$cnx, 'real_escape_string'], $guiasBusq))."')";
+}
+
+// Opciones del filtro: solo los días que existen con los demás filtros, con su total de paquetes
+$diasOpciones = $db->select("SELECT
+        DATEDIFF(NOW(), p.c_date) AS td,
+        COUNT(*) AS total
+    FROM package p
+    LEFT JOIN cat_contact cc ON cc.id_contact=p.id_contact
+    WHERE 1
+    AND p.id_location IN ($id_location)
+    $andStatus
+    $andPhone
+    GROUP BY td
+    ORDER BY td");
+
+// Si al cambiar estatus/teléfono un día elegido ya no existe, se descarta
+$dias = array_values(array_intersect($dias, array_map('intval', array_column($diasOpciones, 'td'))));
+
+// Al buscar por guía tampoco se filtra por días, para no ocultar guías que sí existen
+if (!empty($guiasBusq)) {
+    $dias = [];
+}
+
+$andDias = '';
+if (!empty($dias)) {
+    $andDias = " AND DATEDIFF(NOW(), p.c_date) IN (".implode(',', $dias).")";
+}
+
+$sql = "SELECT
     p.id_package,
+    DATEDIFF(NOW(), p.c_date) AS tdt,
     p.tracking,
     cc.phone,
     p.id_location,
@@ -52,13 +105,51 @@ FROM package p
     LEFT JOIN cat_parcel cp ON cp.id_cat_parcel=p.id_cat_parcel 
 WHERE 1 
     AND p.id_location IN ($id_location) 
-    AND p.id_status IN($statusSQL) 
+    $andStatus
+    $andPhone
+    $andDias
     ";
-
-    if ($fphone != '') {
-        $sql .= " AND cc.phone LIKE '%".addslashes($fphone)."%'";
-    }
 $packages = $db->select($sql);
+
+// Guías buscadas que no se encontraron en la sucursal
+$guiasNoEncontradas = [];
+if (!empty($guiasBusq)) {
+    $encontradas = array_map('strtoupper', array_column($packages, 'tracking'));
+    $guiasNoEncontradas = array_values(array_diff($guiasBusq, $encontradas));
+
+    // Para las no encontradas: decir si existen en otra sucursal (y en qué estatus) o si no existen
+    if (!empty($guiasNoEncontradas)) {
+        $listaNo = implode("','", array_map([$cnx, 'real_escape_string'], $guiasNoEncontradas));
+        $otras = $db->select("SELECT p.tracking, cl.location_desc, cs.status_desc
+            FROM package p
+            LEFT JOIN cat_location cl ON cl.id_location = p.id_location
+            LEFT JOIN cat_status cs ON cs.id_status = p.id_status
+            WHERE p.tracking IN ('$listaNo')");
+        $infoOtras = [];
+        foreach ($otras as $o) {
+            $infoOtras[strtoupper($o['tracking'])] = $o['location_desc'].' · '.$o['status_desc'];
+        }
+        foreach ($guiasNoEncontradas as $i => $g) {
+            $guiasNoEncontradas[$i] = $g.' ('.($infoOtras[$g] ?? 'no existe').')';
+        }
+    }
+}
+
+// Teléfono sin resultados: mostrar dónde están sus paquetes (estatus y sucursal) para entender por qué no aparecen
+$telefonoResumen = [];
+if ($fphone !== '' && empty($guiasBusq) && empty($packages)) {
+    $telefonoResumen = $db->select("SELECT
+            cl.location_desc,
+            cs.status_desc,
+            COUNT(*) AS total
+        FROM package p
+        INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+        LEFT JOIN cat_location cl ON cl.id_location = p.id_location
+        LEFT JOIN cat_status cs ON cs.id_status = p.id_status
+        WHERE cc.phone LIKE '%".addslashes($fphone)."%'
+        GROUP BY cl.location_desc, cs.status_desc
+        ORDER BY total DESC");
+}
 
 $fullSessionLocation = getCatLocationById($_SESSION['uLocation']);
 $centerAdrressLocation = $fullSessionLocation[0]['address'];
@@ -158,6 +249,22 @@ $centerAdrressLocation = $fullSessionLocation[0]['address'];
                                     <h4 class="mb-4">
                                         <?php echo count($packages); ?> paquetes cargados
                                     </h4>
+                                    <?php if (empty($packages)) { ?>
+                                    <div class="alert alert-warning" style="padding:8px 10px; font-size:13px;">
+                                        No se encontraron paquetes con los filtros seleccionados.
+                                        <?php if (!empty($telefonoResumen)) { ?>
+                                        <br><b>Paquetes de ese teléfono:</b>
+                                        <ul style="padding-left:18px; margin:4px 0 0;">
+                                            <?php foreach ($telefonoResumen as $telRes) { ?>
+                                            <li><?= (int)$telRes['total'] ?> <?= htmlspecialchars($telRes['status_desc'].' · '.$telRes['location_desc'], ENT_QUOTES, 'UTF-8') ?></li>
+                                            <?php } ?>
+                                        </ul>
+                                        <small>En el mapa solo se cargan paquetes de esta sucursal en Nuevo, Mensaje Enviado, Error al enviar mensaje o Contactado.</small>
+                                        <?php } elseif ($fphone !== '' && empty($guiasBusq)) { ?>
+                                        <br>Ese teléfono no tiene paquetes registrados.
+                                        <?php } ?>
+                                    </div>
+                                    <?php } ?>
                                     <div class="row">
                                         <!-- ESTATUS -->
                                         <div class="col-md-12">
@@ -169,6 +276,37 @@ $centerAdrressLocation = $fullSessionLocation[0]['address'];
                                                     <option value="6" <?= in_array(6, $status) ? 'selected' : '' ?>>ERROR</option>
                                                     <option value="7" <?= in_array(7, $status) ? 'selected' : '' ?>>CONT</option>
                                                 </select>
+                                            </div>
+                                        </div>
+                                        <!-- DÍAS TRANSCURRIDOS (TD): solo los días que existen, con su total -->
+                                        <div class="col-md-12">
+                                            <div class="form-group">
+                                                <label><b>Días transcurridos</b></label>
+                                                <select id="filtroDias" name="dias[]" class="selectpicker form-control" multiple data-actions-box="true" data-selected-text-format="count > 4" title="Selecciona días (opcional)">
+                                                    <?php foreach ($diasOpciones as $op) {
+                                                        $td = (int)$op['td']; ?>
+                                                    <option value="<?= $td ?>" <?= in_array($td, $dias, true) ? 'selected' : '' ?>><?= $td ?> <?= $td == 1 ? 'día' : 'días' ?> (<?= (int)$op['total'] ?>)</option>
+                                                    <?php } ?>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-12">
+                                            <div class="form-group">
+                                                <label for="fguias"><b>Guía(s)</b></label>
+                                                <textarea class="form-control" name="fguias" id="fguias" rows="2" autocomplete="off"
+                                                    placeholder="Una o varias, separadas por espacio, coma o renglón"
+                                                    title="Al buscar por guía no se toman en cuenta Estatus ni Días"><?php echo htmlspecialchars($fguias, ENT_QUOTES, 'UTF-8'); ?></textarea>
+                                                <?php if (!empty($guiasBusq)) { ?>
+                                                <small class="text-muted">Buscando <?= count($guiasBusq) ?> guía(s) en todos los estatus.</small>
+                                                <?php } ?>
+                                                <?php if (!empty($guiasNoEncontradas)) { ?>
+                                                <div class="alert alert-warning" style="padding:6px 10px; margin:6px 0 0; font-size:12px; word-break:break-all;">
+                                                    No encontradas en esta sucursal (<?= count($guiasNoEncontradas) ?>):<br>
+                                                    <?= htmlspecialchars(implode(', ', $guiasNoEncontradas), ENT_QUOTES, 'UTF-8') ?>
+                                                </div>
+                                                <?php } ?>
                                             </div>
                                         </div>
                                     </div>
@@ -256,6 +394,14 @@ $centerAdrressLocation = $fullSessionLocation[0]['address'];
                                             </div>
                                         </div>
                                     </div>
+                                    <!-- ASIGNACIÓN MANUAL POR GUÍAS -->
+                                    <div class="row">
+                                        <div class="col-md-12">
+                                            <button id="btnAbrirManual" type="button" class="btn btn-outline-primary btn-block" style="margin-bottom:15px;">
+                                                <i class="fa fa-list"></i> Asignación manual
+                                            </button>
+                                        </div>
+                                    </div>
                                     <!-- CONTADORES -->
                                      <div class="row">
                                         <div class="col-md-6">
@@ -305,6 +451,45 @@ $centerAdrressLocation = $fullSessionLocation[0]['address'];
     $('.selectpicker').selectpicker();
 });
     </script>
+    <!-- Asignación manual por guías -->
+    <div class="modal fade" id="modal-asignacion-manual" tabindex="-1" role="dialog" aria-labelledby="modal-asignacion-manual-title" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 class="modal-title" id="modal-asignacion-manual-title">Asignación manual</h3>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="manualRepartidor"><b>Repartidor</b></label>
+                        <select id="manualRepartidor" class="form-control">
+                            <option value="">Seleccionar</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="manualGuias"><b>Guías</b></label>
+                        <textarea id="manualGuias" class="form-control" rows="4" autocomplete="off"
+                            placeholder="Separadas por coma, espacio o renglón"></textarea>
+                        <small class="text-muted">Solo se asignan guías de esta sucursal en estatus Nuevo, Mensaje Enviado, Error al enviar mensaje o Contactado.</small>
+                    </div>
+                    <button id="btnRevisarManual" type="button" class="btn btn-primary"><i class="fa fa-search"></i> Revisar guías</button>
+                    <span id="manualResumen" style="margin-left:10px;"></span>
+                    <div id="manualResultado" style="display:none; margin-top:10px; max-height:320px; overflow:auto;">
+                        <table class="table table-sm" style="font-size:13px;">
+                            <thead class="thead-dark">
+                                <tr><th>#</th><th>Guía</th><th>Folio</th><th>Destinatario</th><th>Paquetería</th><th>Estatus</th><th>Resultado</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+                    <button id="btnAsignarManual" type="button" class="btn btn-success" disabled>Asignar</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <script src="<?php echo BASE_URL;?>/assets/js/m1.js?version=<?php echo time(); ?>"></script>
     <?php
     include('modal/folio.php');

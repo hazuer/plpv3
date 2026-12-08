@@ -13,7 +13,7 @@ $smGuia   = $_POST['smGuia'] ?? '';
 $smPhone  = $_POST['smPhone'] ?? '';
 
 $labelSub = "En Ruta";
-$sqlRutaFiltro ="SELECT DISTINCT 
+$sqlRutaFiltro ="SELECT 
         n.message_id 
     FROM package p
     INNER JOIN notification n 
@@ -33,7 +33,8 @@ $sqlRutaFiltro ="SELECT DISTINCT
     ) ult 
         ON n.id_package = ult.id_package 
     AND n.id_notification = ult.last_notification 
-    ORDER BY n.id_notification DESC";
+    GROUP BY n.message_id 
+    ORDER BY MAX(n.id_notification) DESC";
 
 
 if(!empty($smGuia) || !empty($smPhone)){
@@ -46,17 +47,14 @@ if(!empty($smGuia) || !empty($smPhone)){
 
     $andPhone ='';
     if(!empty($smPhone)){
-        $andPhone = " AND p2.id_contact = (
-			SELECT
-				cc.id_contact
-			FROM
-				cat_contact cc
-			WHERE
-				cc.phone IN ('".$smPhone."') AND cc.id_contact = p2.id_contact
-			LIMIT 1)";
+        // Antes era una subconsulta correlacionada por cada paquete (~2 s)
+        $andPhone = " AND p2.id_contact IN (
+			SELECT cc.id_contact
+			FROM cat_contact cc
+			WHERE cc.phone IN ('".$smPhone."'))";
     }
 
-    $sqlRutaFiltro ="SELECT DISTINCT 
+    $sqlRutaFiltro ="SELECT 
         n.message_id 
     FROM package p 
     INNER JOIN notification n 
@@ -77,7 +75,8 @@ if(!empty($smGuia) || !empty($smPhone)){
     ) ult 
         ON n.id_package = ult.id_package
     AND n.id_notification = ult.last_notification
-    ORDER BY n.id_notification DESC";
+    GROUP BY n.message_id 
+    ORDER BY MAX(n.id_notification) DESC";
 }
 $phonesWabaUnicos = $db->select($sqlRutaFiltro);
 
@@ -96,7 +95,6 @@ $fechaDev = date("d/m/Y", strtotime("+2 days"));
 		<link href="<?php echo BASE_URL;?>/assets/css/libraries/buttons.dataTables.min.css" rel="stylesheet">
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.buttons.min.js"></script>
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/jszip.min.js"></script>
-		<script src="<?php echo BASE_URL;?>/assets/js/libraries/pdfmake.min.js"></script>
 		<script src="<?php echo BASE_URL;?>/assets/js/libraries/buttons.html5.min.js"></script>
 		<link type="text/css" href="<?php echo BASE_URL;?>/assets/css/libraries/dataTables.checkboxes.css" rel="stylesheet"/>
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
@@ -171,48 +169,66 @@ $fechaDev = date("d/m/Y", strtotime("+2 days"));
 										</thead>
 										 <tbody>
                                         <?php
+                                            // Datos de todos los mensajes en 2 consultas (antes: 3 consultas por mensaje)
+                                            $wamidInfo   = []; // último envío con contacto (antes $sqlGetWamid)
+                                            $wamidGuias  = []; // guías del mensaje, en orden de tracking (antes $sqlGuias)
+                                            $wamidStatus = []; // historial de estatus (antes $sqlWabaStatus)
+                                            if ($phonesWabaUnicos) {
+                                                $cnx = $db->getConnection();
+                                                $inWamid = implode(',', array_map(function ($m) use ($cnx) {
+                                                    return "'".$cnx->real_escape_string($m['message_id'])."'";
+                                                }, $phonesWabaUnicos));
+
+                                                $sqlWamids = "SELECT
+                                                        n.message_id,
+                                                        n.n_date,
+                                                        p.tracking,
+                                                        cc.id_contact,
+                                                        cc.phone,
+                                                        cc.contact_name
+                                                    FROM package p
+                                                    INNER JOIN notification n ON n.id_package = p.id_package
+                                                    LEFT JOIN cat_contact cc ON cc.id_contact = p.id_contact
+                                                    WHERE n.message_id IN ($inWamid)
+                                                    ORDER BY p.tracking ASC";
+                                                foreach ($db->select($sqlWamids) as $r) {
+                                                    $k = strtolower($r['message_id']);
+                                                    $wamidGuias[$k][] = $r['tracking'];
+                                                    // Igual que antes: solo envíos con contacto, el de n_date más reciente
+                                                    if ($r['id_contact'] !== null && (!isset($wamidInfo[$k]) || $r['n_date'] > $wamidInfo[$k]['n_date'])) {
+                                                        $wamidInfo[$k] = $r;
+                                                    }
+                                                }
+
+                                                $sqlWabaStatus = "SELECT
+                                                        message_id,
+                                                        GROUP_CONCAT(
+                                                            CONCAT(status_name,' (',DATE_FORMAT(datelog,'%d/%m/%Y %H:%i:%s'),')')
+                                                            ORDER BY datelog ASC
+                                                            SEPARATOR '<br>↓<br>'
+                                                        ) AS status_history,
+                                                        MAX(CASE WHEN status_name='failed' THEN raw_json END) AS raw_json
+                                                    FROM waba_status
+                                                    WHERE message_id IN ($inWamid)
+                                                    GROUP BY message_id";
+                                                foreach ($db->select($sqlWabaStatus) as $r) {
+                                                    $wamidStatus[strtolower($r['message_id'])] = $r;
+                                                }
+                                            }
+
                                             foreach ($phonesWabaUnicos as $item) {
-                                                $sqlGetWamid="SELECT 
-                                                    n.n_date,
-                                                    n.message_id,
-                                                    n.id_package,
-                                                    cc.phone,
-                                                    cc.contact_name 
-                                                FROM 
-                                                    package p 
-                                                INNER JOIN notification n ON n.id_package = p.id_package 
-                                                INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact 
-                                                WHERE 1 
-                                                    AND n.message_id LIKE 'wamid%' 
-                                                    AND n.message_id IN ('".$item['message_id']."') 
-                                                ORDER BY 
-                                                    n.n_date DESC LIMIT 1";
-                                                $dtsWamid = $db->select($sqlGetWamid);
+                                                $k = strtolower($item['message_id']);
+                                                $info = $wamidInfo[$k] ?? null;
+                                                $dtsWamid = [[
+                                                    'n_date'       => $info['n_date'] ?? null,
+                                                    'message_id'   => $info['message_id'] ?? null,
+                                                    'phone'        => $info['phone'] ?? null,
+                                                    'contact_name' => $info['contact_name'] ?? null,
+                                                ]];
+                                                $guias = implode(", ", $wamidGuias[$k] ?? []);
 
-                                                $sqlGuias="SELECT 
-                                                p.tracking 
-                                                FROM 
-                                                    package p 
-                                                INNER JOIN notification n ON n.id_package = p.id_package 
-                                                WHERE 1 
-                                                    AND n.message_id LIKE 'wamid%' 
-                                                    AND n.message_id IN ('".$item['message_id']."') 
-                                                ORDER BY p.tracking ASC";
-                                                $dtsGuias = $db->select($sqlGuias);
-                                                $trackings = array_column($dtsGuias, "tracking");
-                                                $guias = implode(", ", $trackings);
-
-                                                // Buscar último estatus de este message_id
-                                                $sqlWabaStatus = "SELECT 
-                                                    GROUP_CONCAT(
-                                                        CONCAT(status_name,' (',DATE_FORMAT(datelog,'%d/%m/%Y %H:%i:%s'),')') 
-                                                        ORDER BY datelog ASC 
-                                                        SEPARATOR '<br>↓<br>' 
-                                                    ) AS status_history, 
-                                                    MAX(CASE WHEN status_name='failed' THEN raw_json END) AS raw_json 
-                                                FROM waba_status 
-                                                WHERE message_id='".$dtsWamid[0]['message_id']."'";
-                                                $statusRow = $db->select($sqlWabaStatus);
+                                                // Sin envío con contacto, antes se buscaba message_id='' y salía 'Pendiente'
+                                                $statusRow = $info ? [($wamidStatus[$k] ?? ['status_history' => null, 'raw_json' => null])] : [];
 
                                                 $statusHistory = !empty($statusRow[0]['status_history'])
                                                     ? $statusRow[0]['status_history']

@@ -30,13 +30,82 @@ const colorMap = {
 };
 // Validación y asignación del color
 const colorFinal = colorMapNumber[color] || "black";
-// Solicitar ubicación con opciones claras
-const id_location = prompt(`
-👾 Ingresa el ID de ubicación [📍]:
-1 - TQL
-2 - ZAC`) || 1;
+// ======================================================================
+// MODO VISTA PREVIA: true = solo lee y muestra los datos, NO envía nada.
+// Cambiar a false cuando todo esté OK para registrar en paqueterialospinos.
+// ======================================================================
+const MODO_PRUEBA = true;
 
-const id_user = (id_location == 1) ? 2 : 4;  // Si es 1 (TQL), asigna usuario 2 (karen); si no, asigna 4 (josue)
+// Catálogo de sucursales (cat_location). La sucursal se obtiene de la etiqueta
+// "ciudad receptora"; si no coincide, se intenta con el código postal (cat_postal_code).
+const CATALOGO_SUCURSALES = [
+    { id_location: 1, nombre: 'Tlaquiltenango', alias: ['tlaquiltenango'],
+      cps: ['62980','62982','62983','62984','62985','62986','62987','62988','62990','62993','62994','62995','62996'] },
+    { id_location: 2, nombre: 'Zacatepec',      alias: ['zacatepec', 'zacatepec de hidalgo'],
+      cps: ['62780','62785'] },
+    { id_location: 3, nombre: 'Jojutla',        alias: ['jojutla', 'jojutla de juarez'], cps: [] },
+    { id_location: 4, nombre: 'Tlaltizapan',    alias: ['tlaltizapan', 'tlaltizapan de zapata'], cps: [] }
+];
+
+// Usuario que queda como "registró" (c_user_id) según la sucursal.
+// null = sin usuario definido: la guía se marca con error y no se envía.
+const USUARIO_POR_SUCURSAL = {
+    1: 2,    // Tlaquiltenango -> karena
+    2: 4,    // Zacatepec      -> josuea
+    3: 9,    // Jojutla        -> jessicac
+    4: null  // Tlaltizapan    -> PENDIENTE definir
+};
+
+// Homologar texto: sin acentos, minúsculas, sin signos y espacios simples
+function normalizarTexto(texto) {
+    return (texto || '')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9 ]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+// Sucursal según ciudad receptora (o CP como respaldo). Devuelve null si no hay coincidencia.
+function obtenerSucursal(ciudad, cp) {
+    const ciudadNorm = normalizarTexto(ciudad);
+    if (ciudadNorm) {
+        for (const suc of CATALOGO_SUCURSALES) {
+            if (suc.alias.some(a => ciudadNorm === a || ciudadNorm.startsWith(a + ' ') || ciudadNorm.includes(a))) {
+                return { ...suc, metodo: 'ciudad' };
+            }
+        }
+    }
+    const cpLimpio = (cp || '').replace(/\D/g, '');
+    if (cpLimpio) {
+        for (const suc of CATALOGO_SUCURSALES) {
+            if (suc.cps.includes(cpLimpio)) {
+                return { ...suc, metodo: 'cp' };
+            }
+        }
+    }
+    return null;
+}
+
+// Dirección: "Calle 18, Distrito, Ciudad, Provincia, País CP" (omite campos vacíos o "-")
+function armarDireccion(c) {
+    const util = v => (v && v.trim() !== '' && v.trim() !== '-' && v.trim() !== '****') ? v.trim() : '';
+    const calle = [util(c.calle), util(c.numero)].filter(Boolean).join(' ');
+    const partes = [calle, util(c.distrito), util(c.ciudad), util(c.provincia), util(c.pais)].filter(Boolean);
+    const cp = util(c.cp);
+    return (partes.join(', ') + (cp ? ' ' + cp : '')).trim();
+}
+
+// Etiquetas de la pestaña "Recipiente de información" (ya normalizadas)
+const ETIQUETAS_DIRECCION = {
+    calle:     ['direccion del receptor', 'customer address', 'receiver address'],
+    numero:    ['numero de casa del destinatario', 'house number'],
+    distrito:  ['distrito consignado', 'district'],
+    ciudad:    ['ciudad receptora', 'receiving city', 'customer city'],
+    provincia: ['provincia del destinatario', 'province'],
+    pais:      ['pais del destinatario', 'country'],
+    cp:        ['receiving zip code', 'zip code', 'codigo postal']
+};
 
 // Generar mensaje de confirmación
 const guiaInicial = trackingNumbers[0] || "N/A";
@@ -50,8 +119,9 @@ const mensajeConfirmacion = `
 📦 Guía inicial: ${guiaInicial}
 📦 Guía final: ${guiaFinal}
 ---------------------------------
-🎨 Color: ${colorMap[color]}
-📍 Ubicación: ${id_location == 1 ? "TQL" : "ZAC"}`;
+🎨 Color: ${colorMap[color] || '⚫'}
+📍 Sucursal: automática por ciudad receptora
+${MODO_PRUEBA ? '🧪 MODO VISTA PREVIA: no se enviará nada' : '📤 Se registrarán en paqueterialospinos'}`;
 
 // Mostrar alerta de confirmación
 const isConfirmed = confirm(mensajeConfirmacion);
@@ -93,7 +163,7 @@ async function clickTab(page, possibleNames, maxAttempts = 10, delayBetweenAttem
                 if (possibleNames.includes(tabText)) {
                     await tab.click();
                     console.log(`✅ ${attempt > 1 ? 'Reintento ' : ''}Clic en pestaña: ${tabText}`);
-                    await page.waitForTimeout(1500); // Pequeña espera para estabilización
+                    await page.waitForTimeout(1200); // Pequeña espera para estabilización
                     return true;
                 }
             }
@@ -115,11 +185,12 @@ if (isConfirmed) {
         contador++;
         const resultado = {
             option       : "store",
-            id_location  : id_location,
+            id_location  : null, // se obtiene de "ciudad receptora"
             phone        : "",
             receiver     : "",
             address      : "",
-            id_user      : id_user,
+            id_user      : null, // según la sucursal (USUARIO_POR_SUCURSAL)
+            ciudad       : "",   // solo para la vista previa
             tracking     : trackingNumber,
             id_cat_parcel: 2, //iMile
             marker       : colorFinal,
@@ -177,7 +248,7 @@ try {
                 console.log(`✅ Etiqueta de teléfono encontrada: "${labelText}"`);
                 console.log(`🎯 Haciendo clic en ícono del teléfono...`);
                 await svg.click();
-                await page.waitForTimeout(2000);
+                await page.waitForTimeout(500);
                 phoneIconClicked = true;
                 console.log(`✅ Clic realizado en ícono del teléfono`);
             }
@@ -185,7 +256,7 @@ try {
                 console.log(`✅ Etiqueta de nombre encontrada: "${labelText}"`);
                 console.log(`🎯 Haciendo clic en ícono del nombre...`);
                 await svg.click();
-                await page.waitForTimeout(2000);
+                await page.waitForTimeout(500);
                 nameIconClicked = true;
                 console.log(`✅ Clic realizado en ícono del nombre`);
             }
@@ -245,6 +316,28 @@ try {
 }
 // --- FIN DEL NUEVO BLOQUE ---
 
+            // Dirección y ciudad: leer todas las etiquetas de la pestaña
+            const camposDireccion = {};
+            try {
+                const pares = await page.$$eval('.detail-item', items => items.map(item => ({
+                    label: (item.querySelector('.label')?.textContent || '').trim(),
+                    value: (item.querySelector('.value')?.textContent || '').trim()
+                })));
+                for (const par of pares) {
+                    const etiqueta = normalizarTexto(par.label);
+                    for (const [campo, posibles] of Object.entries(ETIQUETAS_DIRECCION)) {
+                        if (camposDireccion[campo] === undefined && posibles.includes(etiqueta)) {
+                            camposDireccion[campo] = par.value;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Error al leer la dirección:', error.message);
+            }
+            resultado.address = armarDireccion(camposDireccion);
+            resultado.ciudad  = camposDireccion.ciudad || '';
+            console.log(`🏠 Dirección: ${resultado.address || 'No disponible'}`);
+
             const errores = [];
             // Validar teléfono (10 dígitos exactos)
             if (!tel_entrante || !/^\d{10}$/.test(tel_entrante)) {
@@ -252,16 +345,34 @@ try {
                 tel_entrante = null; // Forzar a null si no cumple el formato
             }
 
+            // Sucursal según "ciudad receptora" (respaldo: código postal)
+            const sucursal = obtenerSucursal(camposDireccion.ciudad, camposDireccion.cp);
+            if (!sucursal) {
+                errores.push(`Ciudad no reconocida: "${camposDireccion.ciudad || 'vacía'}" (CP ${camposDireccion.cp || '-'})`);
+            } else {
+                resultado.id_location = sucursal.id_location;
+                resultado.id_user     = USUARIO_POR_SUCURSAL[sucursal.id_location] ?? null;
+                console.log(`📍 Sucursal: ${sucursal.nombre} (por ${sucursal.metodo})`);
+                if (!resultado.id_user) {
+                    errores.push(`Sin usuario definido para ${sucursal.nombre}`);
+                }
+            }
+
+            // Se guardan siempre para verlos en el resumen, aunque haya errores
+            resultado.receiver = contact_name || "";
+            resultado.phone    = tel_entrante || "";
+
             if (errores.length === 0) {
-                resultado.receiver = contact_name;
-                resultado.phone    = tel_entrante;
                 console.log(`✅ Datos válidos: ${contact_name} | ${tel_entrante}`);
 
-                try {
+                if (MODO_PRUEBA) {
+                    // Vista previa: no se envía nada
+                    resultado.estado = "Vista previa OK";
+                } else try {
                     // Envío al endpoint con timeout
                     const respuestaServidor = await Promise.race([
                         enviarDatos(resultado),
-                        new Promise((_, reject) => 
+                        new Promise((_, reject) =>
                             setTimeout(() => reject(new Error('Timeout excedido')), 10000)
                         )
                     ]);
@@ -296,10 +407,22 @@ try {
     console.log(`:::::::::::::::::::::::::::::::::::::::::::::::::::::::::`);
     console.log("📊 FIN DEL PROCESO:");
     // Filtrar y contar resultados
-    const guiasRegistradas = resultados.filter(r => r.estado === "Registrado");
+    const guiasRegistradas = resultados.filter(r => r.estado === "Registrado" || r.estado === "Vista previa OK");
     const guiasConError    = resultados.filter(r => r.estado !== "Registrado" && r.estado.includes("Falló")); // Asegura que solo cuente los fallos reales
     console.log(`📦 Total procesado: ${resultados.length}`);
-    console.log(`✅ Guías registradas correctamente: ${guiasRegistradas.length}`);
+    console.log(`✅ Guías ${MODO_PRUEBA ? 'listas para registrar (vista previa)' : 'registradas correctamente'}: ${guiasRegistradas.length}`);
+
+    // Vista previa de lo que se enviaría por guía
+    const nombreSucursal = id => (CATALOGO_SUCURSALES.find(s => s.id_location === id) || {}).nombre || '-';
+    console.log("\n📋 Detalle por guía:");
+    resultados.forEach((r, i) => {
+        console.log(
+            `\n${i + 1}. ${r.tracking} | ${r.estado}` +
+            `\n   👤 ${r.receiver || '-'} | 📞 ${r.phone || '-'}` +
+            `\n   🏙️ Ciudad: ${r.ciudad || '-'} → 📍 ${nombreSucursal(r.id_location)} (id_location ${r.id_location ?? '-'}, id_user ${r.id_user ?? '-'})` +
+            `\n   🏠 ${r.address || '-'}`
+        );
+    });
     if (guiasConError.length > 0) {
         console.log(`❌ Guías con errores: ${guiasConError.length}`);
         console.log("\n🔍 Detalle de errores:");
@@ -310,7 +433,7 @@ try {
             console.log(`Teléfono: ${resultado.phone || "No disponible"}`);
         });
     }
-    console.clear();
+    // (Se quitó el console.clear() final: borraba este resumen)
 } else {
     console.log("❌ Proceso cancelado por el usuario");
 }

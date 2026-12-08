@@ -14,6 +14,60 @@ header('Content-Type: application/json; charset=utf-8');
 
 switch ($_POST['option']) {
 
+	// Lectura PRE-QR: guarda cada guía una sola vez (tabla package_pre_qr)
+	case 'sendPreQr':
+		$qrCode      = strtoupper(preg_replace('/\s+/', '', $_POST['qr_code'] ?? ''));
+		$idCatParcel = (int)($_POST['id_cat_parcel'] ?? 0);
+		$idUser      = (int)($_SESSION['uId'] ?? 0);
+
+		// Formatos de guía por paquetería (mismos que la búsqueda del home)
+		$formatosPreQr = [
+			1 => ['/^JMX\d{12}$/'],
+			2 => ['/^IM\d{14}$/', '/^\d{13,14}$/'],
+			3 => ['/^CNMEX\d{10}$/', '/^[A-Z]{2}\d{9}[A-Z]{2}(\d{9})?$/', '/^YT\d{16}$/', '/^\d{19,20}$/', '/^MMX[A-Z0-9]P\d{9}[A-Z0-9]$/', '/^EWSTKM\d{11}[A-Z]{2}$/'],
+		];
+
+		$result = ['success' => 'false', 'status' => 'error', 'qr_code' => $qrCode, 'message' => ''];
+		if ($idUser <= 0) {
+			$result['message'] = 'La sesión expiró, vuelve a iniciar sesión';
+		} elseif (!isset($formatosPreQr[$idCatParcel])) {
+			$result['message'] = 'Selecciona el tipo de paquetería';
+		} else {
+			$valido = false;
+			foreach ($formatosPreQr[$idCatParcel] as $regex) {
+				if (preg_match($regex, $qrCode)) { $valido = true; break; }
+			}
+			if (!$valido) {
+				$result['status']  = 'invalid';
+				$result['message'] = 'El código no tiene formato de guía de la paquetería seleccionada';
+			} else {
+				$cnx    = $db->getConnection();
+				$qrSql  = $cnx->real_escape_string($qrCode);
+				$fecha  = date('Y-m-d H:i:s'); // hora de México, igual que el resto del sistema
+				// INSERT IGNORE + índice único: si ya existe no se vuelve a registrar
+				$cnx->begin_transaction(MYSQLI_TRANS_START_READ_WRITE);
+				$cnx->query("INSERT IGNORE INTO package_pre_qr (qr_code, id_cat_parcel, id_user, scan_date)
+					VALUES ('$qrSql', $idCatParcel, $idUser, '$fecha')");
+				$nuevo = $cnx->affected_rows === 1;
+				$cnx->commit();
+
+				if ($nuevo) {
+					$result['success'] = 'true';
+					$result['status']  = 'new';
+					$result['message'] = 'Registrado';
+				} else {
+					$prev = $db->select("SELECT q.scan_date, u.user FROM package_pre_qr q
+						LEFT JOIN users u ON u.id = q.id_user
+						WHERE q.qr_code = '$qrSql' LIMIT 1");
+					$result['success'] = 'true';
+					$result['status']  = 'exists';
+					$result['message'] = 'Ya registrado'.($prev ? ' el '.date('d/m/Y H:i', strtotime($prev[0]['scan_date'])).' por '.$prev[0]['user'] : '');
+				}
+			}
+		}
+		echo json_encode($result);
+	break;
+
 	case 'getFolio':
 		$id_location = $_POST['id_location'];
 		$type = $_POST['type'];
@@ -1361,29 +1415,65 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 	break;
 
 	case 'check-tracking':
-		$tracking = isset($_POST['tracking']) ? htmlspecialchars($_POST['tracking']) : '';
+		// Endpoint público: escapar la guía antes de usarla en SQL
+		$tracking = isset($_POST['tracking']) ? strtoupper(trim($_POST['tracking'])) : '';
+		$tracking = $db->getConnection()->real_escape_string($tracking);
 
 		$result   = [];
 		$success  = 'false';
+		$icon     = 'warning';
 		$message  = 'No se encontró el número de guía especificado';
-		$sql = "SELECT tracking, CASE 
-		WHEN id_location = 1 THEN 'Tlaquiltenango' 
-		WHEN id_location = 2 THEN 'Zacatepec' 
-		END AS ubicacion 
-		FROM package 
-		WHERE 
-		tracking IN ('$tracking')
-		AND id_status NOT IN(3,4,5,8)
+		// Sucursal desde cat_location (antes solo se conocían Tlaquiltenango y Zacatepec)
+		$sql = "SELECT p.tracking, p.id_status, p.d_date, cl.location_desc AS ubicacion
+		FROM package p
+		LEFT JOIN cat_location cl ON cl.id_location = p.id_location
+		WHERE
+		p.tracking IN ('$tracking')
 		LIMIT 1";
-		$rst      = $db->select($sql);
-		$total    = COUNT($rst);
-		if($total >= 1){
-			$location = $rst[0]['ubicacion'];
+		$rst = $db->select($sql);
+		if (count($rst) >= 1) {
 			$success  = 'true';
-			$message  = "Felicitaciones, tu paquete está listo en la sucursal de $location";
+			$location = $rst[0]['ubicacion'];
+			switch ((int)$rst[0]['id_status']) {
+				case 1:  // Nuevo
+				case 2:  // Mensaje Enviado
+				case 5:  // Confirmado
+				case 6:  // Error al enviar mensaje
+				case 7:  // Contactado
+					$icon    = 'success';
+					$message = "Felicitaciones, tu paquete está listo en la sucursal de $location";
+					break;
+				case 9:  // Asignado a Repartidor
+				case 10: // En Ruta
+					$icon    = 'info';
+					$message = "Tu paquete va en camino con nuestro repartidor (sucursal de $location)";
+					break;
+				case 11: // Entrega Fallida
+					$icon    = 'warning';
+					$message = "Intentamos entregar tu paquete sin éxito. Comunícate con la sucursal de $location";
+					break;
+				case 3:  // Entregado
+					$icon    = 'info';
+					$fecha   = $rst[0]['d_date'] ? date('d/m/Y', strtotime($rst[0]['d_date'])) : '';
+					$message = 'Tu paquete ya fue entregado'.($fecha ? " el $fecha" : '');
+					break;
+				case 8:  // Devolución en Proceso
+					$icon    = 'warning';
+					$message = "Tu paquete está en proceso de devolución. Comunícate con la sucursal de $location";
+					break;
+				case 4:  // Devuelto
+					$icon    = 'warning';
+					$message = 'Tu paquete fue devuelto al remitente';
+					break;
+				default:
+					$success = 'false';
+					$icon    = 'warning';
+					$message = 'No se encontró el número de guía especificado';
+			}
 		}
 		$result = [
 			'success'  => $success,
+			'icon'     => $icon,
 			'message'  => $message
 		];
 		echo json_encode($result);

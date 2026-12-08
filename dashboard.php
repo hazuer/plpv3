@@ -12,20 +12,18 @@ require_once('includes/session.php');
 $id_location = $_SESSION['uLocation'];
 
 # total de paquetes
-$sql = "SELECT 
-p.id_package 
-FROM package p 
-WHERE 1 
-AND p.id_location IN ($id_location) 
-AND p.id_status IN(1,2,5,6,7,8)";
-$tpackages = $db->select($sql);
+$sql = "SELECT COUNT(*) AS total
+    FROM package p
+    WHERE 1
+    AND p.id_location IN ($id_location)
+    AND p.id_status IN(1,2,5,6,7,8)";
+$tpackages = (int)$db->select($sql)[0]['total'];
 
-$sqlpre = "SELECT 
-p.id_package 
-FROM package_tmp p 
-WHERE 1 
-AND p.id_location IN ($id_location)";
-$tpre = $db->select($sqlpre);
+$sqlpre = "SELECT COUNT(*) AS total
+    FROM package_tmp p
+    WHERE 1
+    AND p.id_location IN ($id_location)";
+$tpre = (int)$db->select($sqlpre)[0]['total'];
 
 // Obtener el día actual del mes
 $diaHoy       = date('j');
@@ -72,11 +70,6 @@ $tpm = 0;
 foreach ($rst as $item) {
     $tpm += intval($item['count']); // Convertir a entero antes de sumar
 }
-
-//Porcentaje entrega por usuario
-$sqlPorcentaje="SELECT id,user 
-FROM users";
-$rstpu = $db->select($sqlPorcentaje);
 ?>
 <!DOCTYPE html>
 <html lang="es-MX">
@@ -133,7 +126,7 @@ $rstpu = $db->select($sqlPorcentaje);
                                             <br>
                                             <div class="d-flex justify-content-center flex-wrap gap-2">
                                                 <span class="badge px-3 py-2" style="background:#03a9f4; color:#fff; font-size:14px; font-weight:bold;">
-                                                <?php echo count($tpackages); ?></span>
+                                                <?php echo $tpackages; ?></span>
                                             </div>
                                             <a href="packages.php" class="counter_no">
                                                 <div class="couter_icon">
@@ -153,7 +146,7 @@ $rstpu = $db->select($sqlPorcentaje);
                                             <br>
                                             <div class="d-flex justify-content-center flex-wrap gap-2">
                                                 <span class="badge px-3 py-2" style="background:#ff9800 ; color:#fff; font-size:14px; font-weight:bold;">
-                                                <?php echo count($tpre); ?>
+                                                <?php echo $tpre; ?>
                                             </div>
                                             <a href="prereg.php" class="counter_no">
                                                 <div class="couter_icon">
@@ -193,28 +186,17 @@ $rFIniLib = date('Y-m-d');
 $rFFinLib = date('Y-m-d');
 $andFechasrotulacion = " AND p.v_date BETWEEN '$rFIniLib 00:00:00' AND '$rFFinLib 23:59:59'";
 
-$rstRot = [];
-$tpr=0;
-foreach ($rstpu as $u) {
-    $userId = $u['id'];
-    $sql = "SELECT COUNT(p.id_package) AS total_p 
-            FROM package p 
-            WHERE 1
-            AND p.v_user_id = $userId 
-            AND p.id_location IN ($id_location) 
-            $andFechasrotulacion";
-
-    $row = $db->select($sql);
-    
-    if($row[0]['total_p']>0){
-        $rstRot[] = [
-            'id'      => $u['id'],
-            'user'    => $u['user'],
-            'rotulados_hoy' => $row[0]['total_p']
-        ];
-        $tpr = $tpr+$row[0]['total_p'];
-    }
-}
+// Una sola consulta agrupada por usuario (antes: 1 consulta por usuario)
+$sql = "SELECT u.id, u.user, COUNT(p.id_package) AS rotulados_hoy
+        FROM package p
+        INNER JOIN users u ON u.id = p.v_user_id
+        WHERE 1
+        AND p.id_location IN ($id_location)
+        $andFechasrotulacion
+        GROUP BY u.id, u.user
+        ORDER BY u.user";
+$rstRot = $db->select($sql);
+$tpr = array_sum(array_column($rstRot, 'rotulados_hoy'));
 
 $lbl_rot = [];
 $dt_pu   = [];
@@ -297,27 +279,17 @@ $rFIniLib = date('Y-m-d');
 $rFFinLib = date('Y-m-d');
 $andFechasLiberacion = " AND p.d_date BETWEEN '$rFIniLib 00:00:00' AND '$rFFinLib 23:59:59'";
 
-$resultados = [];
-$tpe=0;
-foreach ($rstpu as $u) {
-    $userId = $u['id'];
-    $sql = "SELECT COUNT(p.id_package) AS total_p 
-            FROM package p 
-            WHERE p.id_status IN (3) 
-            AND p.d_user_id = $userId 
-            AND p.id_location IN ($id_location) 
-            $andFechasLiberacion";
-
-    $row = $db->select($sql);
-    if($row[0]['total_p']>0){
-        $resultados[] = [
-            'id'      => $u['id'],
-            'user'    => $u['user'],
-            'entregados_hoy' => $row[0]['total_p']
-        ];
-        $tpe = $tpe+$row[0]['total_p'];
-    }
-}
+// Una sola consulta agrupada por usuario (antes: 1 consulta por usuario)
+$sql = "SELECT u.id, u.user, COUNT(p.id_package) AS entregados_hoy
+        FROM package p
+        INNER JOIN users u ON u.id = p.d_user_id
+        WHERE p.id_status IN (3)
+        AND p.id_location IN ($id_location)
+        $andFechasLiberacion
+        GROUP BY u.id, u.user
+        ORDER BY u.user";
+$resultados = $db->select($sql);
+$tpe = array_sum(array_column($resultados, 'entregados_hoy'));
 
 $lbl_pu = [];
 $dt_pu   = [];
@@ -395,7 +367,7 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                         <!-- ---------- -->
                         <?php
                             $statusCounts = [];
-                            $sql ="SELECT DISTINCT
+                            $sql ="SELECT
                                 n.message_id
                             FROM package p
                             INNER JOIN notification n 
@@ -415,7 +387,8 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                             ) ult 
                                 ON n.id_package = ult.id_package
                             AND n.id_notification = ult.last_notification
-                            ORDER BY n.id_notification DESC";
+                            GROUP BY n.message_id
+                            ORDER BY MAX(n.id_notification) DESC";
                             $phonesWabaUnicos = $db->select($sql);
                         ?>
                         <div class="row graph margin_bottom_30">
@@ -591,41 +564,31 @@ const borders = colors.map(c => c.replace("0.7", "1"));
 
                             <div class="col-md-4 col-lg-4">
                                 <?php
-                                foreach ($phonesWabaUnicos as $item) {
-                                    $sqlGetWamid="SELECT 
-                                        n.n_date,
-                                        n.message_id,
-                                        n.id_package,
-                                        cc.phone,
-                                        cc.contact_name 
-                                    FROM 
-                                        package p 
-                                    INNER JOIN notification n ON n.id_package = p.id_package 
-                                    INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact 
-                                    WHERE 1 
-                                        AND n.message_id LIKE 'wamid%' 
-                                        AND n.message_id IN ('".$item['message_id']."') 
-                                    ORDER BY 
-                                        n.n_date DESC LIMIT 1";
-                                    $dtsWamid = $db->select($sqlGetWamid);
-
-                                    // Buscar último estatus de este message_id
-                                    $sqlWabaStatus = "SELECT status_name, datelog, raw_json
-                                        FROM waba_status 
-                                        WHERE message_id = '".$dtsWamid[0]['message_id']."' 
-                                        ORDER BY FIELD(status_name, 'read', 'delivered', 'sent'), id_status DESC 
-                                        LIMIT 1";
-                                    $statusRow = $db->select($sqlWabaStatus);
-                                    $statusName = $statusRow ? $statusRow[0]['status_name'] : 'Pendiente..';
-                                    $errorMessage = '';
-                                    if ($statusName == 'failed') {
-                                        $rawJson = $statusRow[0]['raw_json'];
-                                        $errorData = json_decode($rawJson, true);
-                                        if ($errorData && isset($errorData['entry'][0]['changes'][0]['value']['statuses'][0]['errors'][0]['message'])) {
-                                            $errorMessage = "\n".$errorData['entry'][0]['changes'][0]['value']['statuses'][0]['errors'][0]['message'];
+                                // Estatus de todos los mensajes en una sola consulta (antes: 2 consultas por mensaje)
+                                $bestStatus = [];
+                                if ($phonesWabaUnicos) {
+                                    $cnx = $db->getConnection();
+                                    $inWamid = implode(',', array_map(function ($m) use ($cnx) {
+                                        return "'".$cnx->real_escape_string($m['message_id'])."'";
+                                    }, $phonesWabaUnicos));
+                                    $sqlWabaStatus = "SELECT message_id, status_name, id_status
+                                        FROM waba_status
+                                        WHERE message_id IN ($inWamid)";
+                                    // Prioridad igual a ORDER BY FIELD(status_name,'read','delivered','sent'), id_status DESC:
+                                    // failed/deleted (0) > read (1) > delivered (2) > sent (3); empate: id_status mayor
+                                    $prio = ['read' => 1, 'delivered' => 2, 'sent' => 3];
+                                    foreach ($db->select($sqlWabaStatus) as $ws) {
+                                        $k = strtolower($ws['message_id']);
+                                        $p = $prio[$ws['status_name']] ?? 0;
+                                        $cur = $bestStatus[$k] ?? null;
+                                        if ($cur === null || $p < $cur['p'] || ($p == $cur['p'] && $ws['id_status'] > $cur['id'])) {
+                                            $bestStatus[$k] = ['p' => $p, 'id' => (int)$ws['id_status'], 'status' => $ws['status_name']];
                                         }
                                     }
-
+                                }
+                                foreach ($phonesWabaUnicos as $item) {
+                                    $k = strtolower($item['message_id']);
+                                    $statusName = isset($bestStatus[$k]) ? $bestStatus[$k]['status'] : 'Pendiente..';
                                     if (!isset($statusCounts[$statusName])) $statusCounts[$statusName] = 0;
                                     $statusCounts[$statusName]++;
                                 }

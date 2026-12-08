@@ -59,7 +59,7 @@ require_once('includes/configuration.php');
             <h1 class="text-white display-3 mb-5">Consultar Guía</h1>
             <div class="mx-auto" style="width: 100%; max-width: 600px;">
                 <div class="input-group">
-                    <input id="tracking" type="text" class="form-control border-light" style="padding: 30px;" placeholder="Ingresa Número de Guía J&T" autofocus autocomplete="off" value="">
+                    <input id="tracking" type="text" class="form-control border-light" style="padding: 30px;" placeholder="Ingresa Número de Guía J&T, IMILE o CNMEX" autofocus autocomplete="off" value="">
                     <div class="input-group-append">
                         <button id="btn-search" class="btn btn-primary px-3">Buscar</button>
                     </div>
@@ -158,7 +158,7 @@ require_once('includes/configuration.php');
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.4.1/js/bootstrap.bundle.min.js"></script>
 
     <!-- Template Javascript -->
-    <script src="<?php echo BASE_URL;?>/assets/js/index.js"></script>
+    <script src="<?php echo BASE_URL;?>/assets/js/index.js?version=<?php echo filemtime(__DIR__.'/assets/js/index.js'); ?>"></script>
     <script src="<?php echo BASE_URL;?>/assets/js/functions.js"></script>
 </body>
 </html>
