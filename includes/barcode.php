@@ -109,7 +109,7 @@ function barcode( $filepath="", $text="0", $size="20", $orientation="horizontal"
 	}
 	
 	for ( $i=1; $i <= strlen($code_string); $i++ ){
-		$code_length = $code_length + (integer)(substr($code_string,($i-1),1));
+		$code_length = $code_length + (int)(substr($code_string,($i-1),1));
         }
 
 	if ( strtolower($orientation) == "horizontal" ) {
@@ -143,10 +143,10 @@ function barcode( $filepath="", $text="0", $size="20", $orientation="horizontal"
 	if ( $filepath=="" ) {
 		//header ('Content-type: image/png');
 		imagepng($image);
-		imagedestroy($image);
+		unset($image); // imagedestroy() es obsoleta desde PHP 8.5 y no hace nada desde 8.0
 	} else {
 		imagepng($image,$filepath);
-		imagedestroy($image);		
+		unset($image); // imagedestroy() es obsoleta desde PHP 8.5 y no hace nada desde 8.0		
 	}
 }
 

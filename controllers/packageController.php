@@ -18,7 +18,10 @@ switch ($_POST['option']) {
 	case 'sendPreQr':
 		$qrCode      = strtoupper(preg_replace('/\s+/', '', $_POST['qr_code'] ?? ''));
 		$idCatParcel = (int)($_POST['id_cat_parcel'] ?? 0);
+		$idDestino   = (int)($_POST['id_location_dest'] ?? 0);
 		$idUser      = (int)($_SESSION['uId'] ?? 0);
+		// La ubicación destino debe existir en el catálogo
+		$destinoOk   = $idDestino > 0 && count($db->select("SELECT id_location FROM cat_location WHERE id_location = $idDestino")) === 1;
 
 		// Formatos de guía por paquetería (mismos que la búsqueda del home)
 		$formatosPreQr = [
@@ -32,6 +35,8 @@ switch ($_POST['option']) {
 			$result['message'] = 'La sesión expiró, vuelve a iniciar sesión';
 		} elseif (!isset($formatosPreQr[$idCatParcel])) {
 			$result['message'] = 'Selecciona el tipo de paquetería';
+		} elseif (!$destinoOk) {
+			$result['message'] = 'Selecciona la ubicación destino';
 		} else {
 			$valido = false;
 			foreach ($formatosPreQr[$idCatParcel] as $regex) {
@@ -46,8 +51,8 @@ switch ($_POST['option']) {
 				$fecha  = date('Y-m-d H:i:s'); // hora de México, igual que el resto del sistema
 				// INSERT IGNORE + índice único: si ya existe no se vuelve a registrar
 				$cnx->begin_transaction(MYSQLI_TRANS_START_READ_WRITE);
-				$cnx->query("INSERT IGNORE INTO package_pre_qr (qr_code, id_cat_parcel, id_user, scan_date)
-					VALUES ('$qrSql', $idCatParcel, $idUser, '$fecha')");
+				$cnx->query("INSERT IGNORE INTO package_pre_qr (qr_code, id_cat_parcel, id_location_dest, id_user, scan_date)
+					VALUES ('$qrSql', $idCatParcel, $idDestino, $idUser, '$fecha')");
 				$nuevo = $cnx->affected_rows === 1;
 				$cnx->commit();
 
@@ -56,12 +61,13 @@ switch ($_POST['option']) {
 					$result['status']  = 'new';
 					$result['message'] = 'Registrado';
 				} else {
-					$prev = $db->select("SELECT q.scan_date, u.user FROM package_pre_qr q
+					$prev = $db->select("SELECT q.scan_date, u.user, cl.location_desc FROM package_pre_qr q
 						LEFT JOIN users u ON u.id = q.id_user
+						LEFT JOIN cat_location cl ON cl.id_location = q.id_location_dest
 						WHERE q.qr_code = '$qrSql' LIMIT 1");
 					$result['success'] = 'true';
 					$result['status']  = 'exists';
-					$result['message'] = 'Ya registrado'.($prev ? ' el '.date('d/m/Y H:i', strtotime($prev[0]['scan_date'])).' por '.$prev[0]['user'] : '');
+					$result['message'] = 'Ya registrado'.($prev ? ' el '.date('d/m/Y H:i', strtotime($prev[0]['scan_date'])).' por '.$prev[0]['user'].($prev[0]['location_desc'] ? ' para '.$prev[0]['location_desc'] : '') : '');
 				}
 			}
 		}
@@ -1831,6 +1837,61 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 
 		echo json_encode($result);
 
+	break;
+
+	case 'createcbpreqr':
+		// Descarga de guías del reporte Lecturas PRE-QR: mismos filtros que pre_qr.php
+		// (ubicación destino = la de la sesión). Un código de barras por guía, en orden de lectura.
+		$result = ['success' => 'false', 'zip' => '', 'total' => 0, 'message' => 'No se pudo crear el archivo ZIP'];
+		if (empty($_SESSION['uId'])) {
+			$result['message'] = 'La sesión expiró, vuelve a iniciar sesión';
+			echo json_encode($result);
+			break;
+		}
+		$cnx = $db->getConnection();
+		$pqF = preQrFiltros($_POST, $cnx, $_SESSION['uLocation'] ?? '');
+		$codigos = $db->select("SELECT q.qr_code
+			FROM package_pre_qr q
+			WHERE 1
+			".$pqF['where']."
+			ORDER BY q.scan_date ASC, q.id_pre_qr ASC");
+		if (count($codigos) === 0) {
+			$result['message'] = 'No hay guías con los filtros aplicados';
+			echo json_encode($result);
+			break;
+		}
+
+		require_once('../includes/barcode.php');
+		$labelsParcel = [1 => 'jt', 2 => 'imile', 3 => 'cnmex'];
+		$labelParcel  = $labelsParcel[$pqF['parcel']] ?? 'todas';
+		$ubicacion    = getCatLocationById((int)$pqF['locations']);
+		$typeLocation = strtolower(trim($ubicacion[0]['desc_short'] ?? 'loc'));
+		$labelFecha   = $pqF['guia'] !== '' ? 'guia' : ($pqF['fIni'] === $pqF['fFin'] ? $pqF['fIni'] : $pqF['fIni'].'_a_'.$pqF['fFin']);
+
+		$archivos = [];
+		$c = 1;
+		foreach ($codigos as $d) {
+			// La guía ya se guardó validada (mayúsculas y números); se limpia otra vez por ser nombre de archivo
+			$codigo = preg_replace('/[^A-Z0-9]/', '', $d['qr_code']);
+			$nombreImagen = $c.'_'.$codigo.'.png';
+			barcode($nombreImagen, $codigo, 80, 'horizontal', 'code128', true, 1);
+			$archivos[] = $nombreImagen;
+			$c++;
+		}
+
+		$zipFilename = 'preqr_'.$typeLocation.'_'.$labelParcel.'_T'.count($codigos).'_'.$labelFecha.'.zip';
+		$zip = new ZipArchive();
+		if ($zip->open($zipFilename, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+			foreach ($archivos as $archivo) {
+				$zip->addFile($archivo, basename($archivo));
+			}
+			$zip->close();
+			$result = ['success' => 'true', 'zip' => $zipFilename, 'total' => count($codigos), 'message' => 'ok'];
+		}
+		foreach ($archivos as $archivo) {
+			unlink($archivo);
+		}
+		echo json_encode($result);
 	break;
 
 	case 'onOffBot':

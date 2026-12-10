@@ -85,10 +85,10 @@
                                     ?>
                                     <a href="reports.php"><span>Reporte personalizado</span></a>
 									<a href="reportspe.php"><span>Porcentaje entrega</span></a>
+                                    <a href="pre_qr.php"><span>Lecturas QR</span></a>
 									<a href="prereg.php"><span>Sin rotular</span></a>
 									<a href="audit.php"><span>Auditoria</span></a>
                                     <a href="grouped.php"><span>Agrupados</span></a>
-                                    <a href="pre_qr.php"><span>Lecturas PRE-QR</span></a>
                                 <?php
                                 }
                                 if($pagina=='contacts'){

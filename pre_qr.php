@@ -8,24 +8,15 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 $cnx = $db->getConnection();
 
-// Filtros: por defecto el día de hoy
-$esFecha = function ($f) { return is_string($f) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $f); };
-$pqFIni   = $esFecha($_POST['pqFIni'] ?? null) ? $_POST['pqFIni'] : date('Y-m-d');
-$pqFFin   = $esFecha($_POST['pqFFin'] ?? null) ? $_POST['pqFFin'] : $pqFIni;
-if ($pqFFin < $pqFIni) { $pqFFin = $pqFIni; }
-$pqParcel = (int)($_POST['pqParcel'] ?? 99);
-$pqUser   = (int)($_POST['pqUser'] ?? 99);
-$pqGuia   = strtoupper(preg_replace('/\s+/', '', $_POST['pqGuia'] ?? ''));
-
-$where = "";
-if ($pqGuia !== '') {
-	// Buscar una guía ignora las fechas
-	$where .= " AND q.qr_code = '".$cnx->real_escape_string($pqGuia)."'";
-} else {
-	$where .= " AND q.scan_date BETWEEN '$pqFIni 00:00:00' AND '$pqFFin 23:59:59'";
-}
-if (in_array($pqParcel, [1, 2, 3], true)) { $where .= " AND q.id_cat_parcel = $pqParcel"; }
-if ($pqUser !== 99)                       { $where .= " AND q.id_user = $pqUser"; }
+// Filtros (mismos que la descarga de guías): ubicación destino = la de la sesión; por defecto el día de hoy
+$pqF      = preQrFiltros($_POST, $cnx, $_SESSION['uLocation'] ?? '');
+$pqFIni   = $pqF['fIni'];
+$pqFFin   = $pqF['fFin'];
+$pqParcel = $pqF['parcel'];
+$pqUser   = $pqF['user'];
+$pqGuia   = $pqF['guia'];
+$where    = $pqF['where'];
+$pqUbicacion = $fullSessionLocation[0]['location_desc'] ?? '';
 
 $lecturas = $db->select("SELECT
 		q.id_pre_qr,
@@ -37,12 +28,18 @@ $lecturas = $db->select("SELECT
 		p.folio,
 		p.marker,
 		p.c_date,
-		cs.status_desc
+		cs.status_desc,
+		cl.location_desc,
+		cld.location_desc AS destino_desc,
+		pt.id_package AS tmp_id
 	FROM package_pre_qr q
 	LEFT JOIN cat_parcel cp ON cp.id_cat_parcel = q.id_cat_parcel
 	LEFT JOIN users u ON u.id = q.id_user
 	LEFT JOIN package p ON p.tracking = q.qr_code
 	LEFT JOIN cat_status cs ON cs.id_status = p.id_status
+	LEFT JOIN cat_location cl ON cl.id_location = p.id_location
+	LEFT JOIN cat_location cld ON cld.id_location = q.id_location_dest
+	LEFT JOIN package_tmp pt ON pt.tracking = q.qr_code
 	WHERE 1
 	$where
 	ORDER BY q.scan_date DESC, q.id_pre_qr DESC");
@@ -59,10 +56,10 @@ foreach ($lecturas as $l) {
 }
 arsort($porUsuario);
 
-// Usuarios que han hecho lecturas (para el filtro)
+// Usuarios que han hecho lecturas para esta ubicación (para el filtro)
 $usuarios = $db->select("SELECT u.id, u.user
 	FROM users u
-	WHERE u.id IN (SELECT DISTINCT q.id_user FROM package_pre_qr q)
+	WHERE u.id IN (SELECT DISTINCT q.id_user FROM package_pre_qr q WHERE q.id_location_dest IN (".$pqF['locations']."))
 	ORDER BY u.user");
 
 $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); };
@@ -97,7 +94,7 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
                     <div class="row column_title">
                         <div class="col-md-12">
                            <div class="page_title">
-                              <h2>Lecturas PRE-QR</h2>
+                              <h2>Lecturas QR</h2>
                            </div>
                         </div>
                      </div>
@@ -156,6 +153,10 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
 										</div>
 									</div>
 								</form>
+								<div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:10px;">
+									<span><b>Ubicación destino:</b> <?php echo $h($pqUbicacion); ?> <small class="text-muted">(la de tu sesión; para ver otra, cámbiala en el menú)</small></span>
+									<button id="btn-pq-descargar" type="button" class="btn btn-primary"><i class="fa fa-download"></i> Descargar guías (<?php echo count($lecturas); ?>)</button>
+								</div>
 								<hr>
 
 								<div class="row pre-qr-resumen">
@@ -188,30 +189,32 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
 								<table id="tbl-pre-qr" class="table table-striped table-hover" cellspacing="0" style="width:100%">
 									<thead class="thead-dark">
 										<tr>
-											<th>#</th>
 											<th>Guía</th>
 											<th>Paquetería</th>
+											<th>Ubicación destino</th>
 											<th>Leyó</th>
 											<th>Fecha lectura</th>
-											<th>En paquetes</th>
-											<th>Folio</th>
+											<th>Puppeteer</th>
 											<th>Fecha registro</th>
+											<th>Folio</th>
+											<th>Ubicación física</th>
 											<th>Estatus</th>
 										</tr>
 									</thead>
 									<tbody>
-										<?php $n = $totalLecturas; foreach ($lecturas as $l) { ?>
+										<?php foreach ($lecturas as $l) { ?>
 										<tr>
-											<td><?php echo $n--; ?></td>
 											<td><?php echo $h($l['qr_code']); ?></td>
 											<td><?php echo $h($l['parcel']); ?></td>
+											<td><?php echo $h($l['destino_desc']); ?></td>
 											<td><?php echo $h($l['user']); ?></td>
 											<td data-order="<?php echo $h($l['scan_date']); ?>"><?php echo date('d/m/Y H:i:s', strtotime($l['scan_date'])); ?></td>
-											<td><?php echo !empty($l['id_package'])
-												? '<span class="badge badge-success">Sí</span>'
-												: '<span class="badge badge-warning">No</span>'; ?></td>
-											<td><?php echo !empty($l['id_package']) ? '<span style="font-weight:bold; color:'.$h($l['marker']).'">'.$h($l['folio']).'</span>' : ''; ?></td>
+											<td><?php echo !empty($l['tmp_id'])
+												? '<span class="badge badge-info">Sí</span>'
+												: '<span class="badge badge-secondary">No</span>'; ?></td>
 											<td><?php echo $h($l['c_date']); ?></td>
+											<td><?php echo !empty($l['id_package']) ? '<span style="font-weight:bold; color:'.$h($l['marker']).'">'.$h($l['folio']).'</span>' : ''; ?></td>
+											<td><?php echo !empty($l['id_package']) ? $h($l['location_desc']) : ''; ?></td>
 											<td><?php echo $h($l['status_desc']); ?></td>
 										</tr>
 										<?php } ?>
@@ -247,6 +250,63 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
               scrollX: true,
               dom: 'Bfrtip',
               buttons: [{ extend: 'excel', title: 'Lecturas PRE-QR <?php echo $h($pqFIni.($pqFFin !== $pqFIni ? ' al '.$pqFFin : '')); ?>' }]
+          });
+
+          // Descarga de guías (códigos de barras en .zip) con los filtros aplicados en pantalla,
+          // igual que Pre-Registro y Paquetes
+          const pqFiltrosAplicados = <?php echo json_encode(['pqFIni' => $pqFIni, 'pqFFin' => $pqFFin, 'pqParcel' => $pqParcel, 'pqUser' => $pqUser, 'pqGuia' => $pqGuia], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+          const pqTotal = <?php echo (int)count($lecturas); ?>;
+          $('#btn-pq-descargar').click(function () {
+              if (pqTotal === 0) {
+                  swal('Atención', 'No hay guías con los filtros aplicados', 'warning');
+                  return;
+              }
+              swal({
+                  title: 'Descargar guías',
+                  text: `Se generarán ${pqTotal} código(s) de barras con los filtros aplicados.`,
+                  icon: 'info',
+                  buttons: { cancel: 'Cancelar', confirm: { text: 'Generar', value: true } }
+              }).then(function (ok) {
+                  if (!ok) return;
+                  const formData = new FormData();
+                  formData.append('option', 'createcbpreqr');
+                  Object.keys(pqFiltrosAplicados).forEach(function (k) { formData.append(k, pqFiltrosAplicados[k]); });
+                  $.ajax({
+                      url: `${base_url}/controllers/packageController.php`,
+                      type: 'POST',
+                      data: formData,
+                      cache: false,
+                      contentType: false,
+                      processData: false,
+                      dataType: 'json',
+                      beforeSend: function () {
+                          swal({ title: 'Creando códigos', text: 'Espere por favor...', buttons: false, closeOnClickOutside: false });
+                      }
+                  })
+                  .done(function (response) {
+                      if (response.success !== 'true') {
+                          swal('Atención', response.message || 'No se pudo generar la descarga', 'warning');
+                          return;
+                      }
+                      const link = document.createElement('a');
+                      link.href = `${base_url}/controllers/${response.zip}`;
+                      link.download = response.zip;
+                      document.body.appendChild(link);
+                      link.click();
+                      document.body.removeChild(link);
+                      swal('Éxito!', `Descarga finalizada: ${response.total} guía(s)`, 'success');
+                      // Se borra el .zip del servidor cuando el navegador ya lo descargó
+                      setTimeout(function () {
+                          const fd = new FormData();
+                          fd.append('option', 'deleteZip');
+                          fd.append('zipFile', response.zip);
+                          $.ajax({ url: `${base_url}/controllers/packageController.php`, type: 'POST', data: fd, cache: false, contentType: false, processData: false });
+                      }, 2500);
+                  })
+                  .fail(function () {
+                      swal('Error', 'Error de conexión, vuelve a intentarlo', 'error');
+                  });
+              });
           });
 
           $('#btn-pq-hoy').click(function () {

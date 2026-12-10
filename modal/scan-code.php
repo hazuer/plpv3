@@ -1,3 +1,12 @@
+		<?php
+		// Catálogo de ubicaciones para el selector "Ubicación destino" de la lectura PRE-QR
+		$preQrUbicaciones = function_exists('getSelectCatLocationAll') ? getSelectCatLocationAll() : [];
+		$preQrUbicacionSesion = (isset($_SESSION['uLocation']) && ctype_digit((string)$_SESSION['uLocation'])) ? (int)$_SESSION['uLocation'] : 0;
+		?>
+		<script type="application/json" id="pre-qr-ubicaciones"><?php echo json_encode([
+			'sesion'     => $preQrUbicacionSesion,
+			'ubicaciones' => array_map(function ($u) { return ['id' => (int)$u['id_location'], 'nombre' => $u['location_desc']]; }, $preQrUbicaciones ?: []),
+		], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?></script>
 		<div class="modal fade" id="modal-scan-qr" tabindex="-1" role="dialog" aria-labelledby="modal-scan-qr-title" aria-hidden="true">
 			<div class="modal-dialog" role="document">
 				<div class="modal-content">
