@@ -7,8 +7,12 @@ require_once('includes/DB.php');
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 
+// Solo los preregistros de la ubicación de la sesión (solo números)
+$prerLocation = implode(',', array_filter(array_map('intval', explode(',', (string)($_SESSION['uLocation'] ?? '')))));
+if ($prerLocation === '') { $prerLocation = '0'; }
+
 $packages  = [];
-	$sql = "SELECT 
+	$sql = "SELECT
 	p.id_package,
 	cl.location_desc,
 	p.c_date c_date,
@@ -39,7 +43,8 @@ $packages  = [];
 	LEFT JOIN users uc ON uc.id = p.c_user_id 
 	LEFT JOIN cat_location cl ON cl.id_location = p.id_location 
 	LEFT JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel 
-	LEFT JOIN cat_contact_type cct ON cct.id_contact_type = cc.id_contact_type";
+	LEFT JOIN cat_contact_type cct ON cct.id_contact_type = cc.id_contact_type
+	WHERE p.id_location IN ($prerLocation)";
 $packages = $db->select($sql);
 ?>
 <!DOCTYPE html>

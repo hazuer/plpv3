@@ -70,6 +70,50 @@ $tpm = 0;
 foreach ($rst as $item) {
     $tpm += intval($item['count']); // Convertir a entero antes de sumar
 }
+
+// Avance de entrega hoy y meta del 95% (mismo cálculo que la tabla "Avance de entrega hoy";
+// sigue su filtro de paquetería). Se usa en la tabla y en el bloque KPI.
+//$current_date = date('Y-m-d');
+$total_count = 0;
+foreach ($rst as $item) {
+    $total_count += intval($item['count']);
+}
+// Calcular paquetes pendientes (NO cuentan para la meta del 95%)
+$pendientes = 0;
+foreach ($rst as $item) {
+    if (in_array($item['id_status'], [1,2,6,7,9,10,11])) {
+        $pendientes += intval($item['count']);
+    }
+}
+$entregados = $total_count - $pendientes;
+$porcentajeEntregado = ($total_count > 0)
+    ? round(($entregados / $total_count) * 100, 1)
+    : 0;
+$meta95 = ceil($total_count * 0.95);
+$faltan95 = max(0, $meta95 - $entregados);
+
+// ---------- KPI nuevos ----------
+// Lecturas PRE-QR de hoy para la ubicación destino de la sesión (como el reporte pre_qr.php)
+$rstPreQr = $db->select("SELECT COUNT(*) AS total, SUM(p.id_package IS NULL) AS sin_registrar
+    FROM package_pre_qr q
+    LEFT JOIN package p ON p.tracking = q.qr_code
+    WHERE q.id_location_dest IN ($id_location)
+    AND q.scan_date BETWEEN '".date('Y-m-d')." 00:00:00' AND '".date('Y-m-d')." 23:59:59'");
+$kpiPreQr        = (int)($rstPreQr[0]['total'] ?? 0);
+$kpiPreQrSinReg  = (int)($rstPreQr[0]['sin_registrar'] ?? 0);
+
+// Paquetes con repartidores: Asignado (9), En Ruta (10) y Entrega fallida (11), como OnRoute (m2.php)
+$rstRep = $db->select("SELECT COUNT(*) AS total,
+    COUNT(DISTINCT p.assigned_user_id) AS repartidores,
+    SUM(p.id_status = 11) AS fallidas
+    FROM package p
+    WHERE p.id_location IN ($id_location)
+    AND p.id_status IN (9,10,11)");
+$kpiRep          = (int)($rstRep[0]['total'] ?? 0);
+$kpiRepUsuarios  = (int)($rstRep[0]['repartidores'] ?? 0);
+$kpiRepFallidas  = (int)($rstRep[0]['fallidas'] ?? 0);
+// Confirmados: $tPConfirm ya viene de includes/session.php (misma consulta que el ícono del topbar)
+$kpiParcelTxt    = ['1' => 'J&T', '2' => 'IMILE', '3' => 'CNMEX'][(string)$rParcel] ?? 'Todas';
 ?>
 <!DOCTYPE html>
 <html lang="es-MX">
@@ -90,6 +134,29 @@ foreach ($rst as $item) {
         <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
         <script src="<?php echo BASE_URL;?>/assets/js/dashboard.js?version=<?php echo time(); ?>"></script>
         <style>
+            /* Bloque KPI */
+            .kpi-body { padding: 10px 12px; }
+            .kpi-grupo { font-size: 12px; color: #777; margin: 2px 0 5px; }
+            .kpi-fila { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+            .kpi-fila:last-child { margin-bottom: 0; }
+            .kpi-fila-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .kpi-doble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+            .kpi-doble .kpi-fila { margin-bottom: 0; }
+            @media (max-width: 1199px) { .kpi-doble { grid-template-columns: minmax(0, 1fr); } .kpi-doble .kpi-fila { margin-bottom: 10px; } .kpi-doble > div:last-child .kpi-fila { margin-bottom: 0; } }
+            .kpi { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid #e5e5e5; border-radius: 8px; background: #fff; color: #333 !important; text-decoration: none !important; transition: transform .15s ease, border-color .15s ease; }
+            .kpi:hover { transform: scale(1.03); border-color: #b5b5b5; }
+            .kpi > i { font-size: 24px; width: 26px; text-align: center; }
+            .kpi > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+            .kpi-w { flex: 1; }
+            .kpi-n { font-size: 20px; }
+            .kpi-l { font-size: 13px; font-weight: 600; }
+            .kpi small { font-size: 11px; color: #888; }
+            .kpi-barra { display: block; height: 4px; margin-top: 4px; background: #eee; border-radius: 2px; overflow: hidden; }
+            .kpi-barra > span { display: block; height: 4px; }
+            @media (max-width: 576px) { .kpi-fila { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+            /* Productividad de hoy */
+            .prod-totales { font-size: 14px; color: #555; }
+            .prod-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; }
             .counter_no:hover,
             .counter_no:hover .couter_icon {
                 transform: scale(1.05);
@@ -117,76 +184,69 @@ foreach ($rst as $item) {
                                 </div> -->
                             </div>
                             <div class="row column1">
-                                <div class="col-md-12 col-lg-2 d-flex">
+                                <!-- KPI: 3 filas (entrada, reparto, clientes). Los lugares vacíos quedan libres a propósito -->
+                                <div class="col-md-12 col-lg-6 d-flex">
                                     <div class="card w-100 shadow-sm mb-4">
                                         <div class="card-header text-center bg-light">
-                                            <h4 class="mb-0">En Ruta</h4>
+                                            <h4 class="mb-0">KPI's</h4>
                                         </div>
-                                        <div class="card-body text-center">
-                                            <br>
-                                            <div class="d-flex justify-content-center flex-wrap gap-2">
-                                                <span class="badge px-3 py-2" style="background:#03a9f4; color:#fff; font-size:14px; font-weight:bold;">
-                                                <?php echo $tpackages; ?></span>
+                                        <div class="card-body kpi-body">
+                                            <div class="kpi-grupo">Entrada de paquetes</div>
+                                            <div class="kpi-fila">
+                                                <a href="pre_qr.php" class="kpi" title="Lecturas QR de hoy con destino a esta ubicación">
+                                                    <i class="fa fa-qrcode" style="color:#ffc107;"></i>
+                                                    <span><b class="kpi-n"><?php echo $kpiPreQr; ?></b><span class="kpi-l">Lecturas QR</span><small>hoy · <?php echo $kpiPreQrSinReg; ?> sin registrar</small></span>
+                                                </a>
+                                                <a href="prereg.php" class="kpi" title="Preregistrados sin rotular">
+                                                    <i class="fa fa-tags" style="color:#ff9800;"></i>
+                                                    <span><b class="kpi-n"><?php echo $tpre; ?></b><span class="kpi-l">Sin rotular</span><small>preregistro</small></span>
+                                                </a>
+                                                <a href="packages.php" class="kpi" title="Nuevo, mensaje enviado, confirmado, error de mensaje, contactado y devolución en proceso">
+                                                    <i class="fa fa-cubes" style="color:#03a9f4;"></i>
+                                                    <span><b class="kpi-n"><?php echo $tpackages; ?></b><span class="kpi-l">En sucursal</span><small>por entregar</small></span>
+                                                </a>
                                             </div>
-                                            <a href="packages.php" class="counter_no">
-                                                <div class="couter_icon">
-                                                <i class="fa fa-cubes blue1_color"></i>
-                                                </div>
-                                            </a>
+                                            <!-- Reparto y Atención a clientes lado a lado (uno debajo del otro en pantallas medianas y celular) -->
+                                            <div class="kpi-doble">
+                                            <div>
+                                            <div class="kpi-grupo">Reparto</div>
+                                            <div class="kpi-fila kpi-fila-2">
+                                                <a href="m2.php" class="kpi" title="Asignados, en ruta y entrega fallida (OnRoute)">
+                                                    <i class="fa fa-truck" style="color:#673ab7;"></i>
+                                                    <span><b class="kpi-n"><?php echo $kpiRep; ?></b><span class="kpi-l">Con repartidores</span><small><?php echo $kpiRepUsuarios; ?> repartidor(es) · <?php echo $kpiRepFallidas; ?> fallida(s)</small></span>
+                                                </a>
+                                                <a href="#frm-reports" class="kpi" title="Avance de entrega de hoy (<?php echo $kpiParcelTxt; ?>): meta 95%">
+                                                    <i class="fa fa-bullseye" style="color:<?php echo $faltan95 > 0 ? '#e53935' : '#4caf50'; ?>;"></i>
+                                                    <span class="kpi-w"><b class="kpi-n"><?php echo $faltan95; ?></b><span class="kpi-l">Faltan para el 95%</span><small><?php echo $porcentajeEntregado; ?>% entregado hoy · <?php echo htmlspecialchars($kpiParcelTxt); ?></small>
+                                                    <span class="kpi-barra"><span style="width:<?php echo min(100, max(0, $porcentajeEntregado)); ?>%; background:<?php echo $porcentajeEntregado >= 95 ? '#4caf50' : '#ff9800'; ?>;"></span></span></span>
+                                                </a>
+                                            </div>
+                                            </div>
+                                            <div>
+                                            <div class="kpi-grupo">Atención a clientes</div>
+                                            <div class="kpi-fila kpi-fila-2">
+                                                <a href="whatsapp.php" class="kpi" title="Mensajes de WhatsApp sin leer">
+                                                    <i class="fa fa-whatsapp" style="color:#009688;"></i>
+                                                    <span><b class="kpi-n"><?php echo $totalMensajeSinLeer; ?></b><span class="kpi-l">Mensajes nuevos</span><small>sin leer</small></span>
+                                                </a>
+                                                <a href="p_confirm.php" class="kpi" title="Paquetes confirmados por WhatsApp pendientes">
+                                                    <i class="fa fa-check-circle" style="color:#4caf50;"></i>
+                                                    <span><b class="kpi-n"><?php echo (int)$tPConfirm; ?></b><span class="kpi-l">Confirmados</span><small>por entregar</small></span>
+                                                </a>
+                                            </div>
+                                            </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-
-                                <div class="col-md-12 col-lg-2 d-flex">
+                                <!-- Productividad de hoy: rotulados y entregados por usuario en una sola gráfica -->
+                                <div class="col-md-12 col-lg-6 d-flex">
                                     <div class="card w-100 shadow-sm mb-4">
-                                        <div class="card-header text-center bg-light">
-                                            <h4 class="mb-0">Sin rotular</h4>
-                                        </div>
-                                        <div class="card-body text-center">
-                                            <br>
-                                            <div class="d-flex justify-content-center flex-wrap gap-2">
-                                                <span class="badge px-3 py-2" style="background:#ff9800 ; color:#fff; font-size:14px; font-weight:bold;">
-                                                <?php echo $tpre; ?>
-                                            </div>
-                                            <a href="prereg.php" class="counter_no">
-                                                <div class="couter_icon">
-                                                <i class="fa fa-cubes yellow_color"></i>
-                                                </div>
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
+<?php
+$hoyProd = date('Y-m-d');
 
-                                <div class="col-md-12 col-lg-2 d-flex">
-                                    <div class="card w-100 shadow-sm mb-4">
-                                        <div class="card-header text-center bg-light">
-                                            <h4 class="mb-0">Mensajes nuevos</h4>
-                                        </div>
-                                        <div class="card-body text-center">
-                                            <br>
-                                            <div class="d-flex justify-content-center flex-wrap gap-2">
-                                                <span class="badge px-3 py-2" style="background:#009688  ; color:#fff; font-size:14px; font-weight:bold;">
-                                                <?php echo $totalMensajeSinLeer; ?>
-                                            </div>
-                                            <a href="whatsapp.php" class="counter_no">
-                                                <div class="couter_icon">
-                                                <i class="fa fa-whatsapp green_color"></i>
-                                                </div>
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                                 <div class="col-md-12 col-lg-3 d-flex">
-                                    <div class="card w-100 shadow-sm mb-4">
-                                        <div class="card-header text-center bg-light">
-
-<?php 
-$andFechasrotulacion = "";
-$rFIniLib = date('Y-m-d');
-$rFFinLib = date('Y-m-d');
-$andFechasrotulacion = " AND p.v_date BETWEEN '$rFIniLib 00:00:00' AND '$rFFinLib 23:59:59'";
-
-// Una sola consulta agrupada por usuario (antes: 1 consulta por usuario)
+// Rotulados de hoy por usuario (consulta original de "P. Rotulados")
+$andFechasrotulacion = " AND p.v_date BETWEEN '$hoyProd 00:00:00' AND '$hoyProd 23:59:59'";
 $sql = "SELECT u.id, u.user, COUNT(p.id_package) AS rotulados_hoy
         FROM package p
         INNER JOIN users u ON u.id = p.v_user_id
@@ -198,88 +258,8 @@ $sql = "SELECT u.id, u.user, COUNT(p.id_package) AS rotulados_hoy
 $rstRot = $db->select($sql);
 $tpr = array_sum(array_column($rstRot, 'rotulados_hoy'));
 
-$lbl_rot = [];
-$dt_pu   = [];
-foreach ($rstRot as $r) {
-    $lbl_rot[] = $r['user'];
-    $dt_pu[]  = (int)$r['rotulados_hoy'];
-}
-?>
-                                        <h4 class="mb-0">P. Rotulados <?php echo $tpr;?></h4>
-                                        </div>
-                                        <div class="card-body text-center">
-<div style="width: 100%; max-width: 250px; height: 100%;">
-    <canvas id="cht_rot"></canvas>
-</div>
-<script>
-const lbl_rot    = <?php echo json_encode($lbl_rot, JSON_UNESCAPED_UNICODE); ?>;
-const dt_val_rot = <?php echo json_encode($dt_pu); ?>;
-if (!lbl_rot || lbl_rot.length === 0) {
-    document.getElementById('cht_rot').insertAdjacentHTML('afterend', '<p>No hay entregas para mostrar.</p>');
-} else {
-    const dtx_rot = document.getElementById('cht_rot').getContext('2d');
-const col_rot = lbl_rot.map(() => {
-    const r = Math.floor(Math.random() * 255);
-    const g = Math.floor(Math.random() * 255);
-    const b = Math.floor(Math.random() * 255);
-    return `rgba(${r}, ${g}, ${b}, 0.7)`;
-});
-const bor_rot = col_rot.map(c => c.replace("0.7", "1"));
-
-    new Chart(dtx_rot, {
-        type: 'bar',
-        data: {
-            labels: lbl_rot,
-            datasets: [{
-                label: 'Paquetes rotulados hoy',
-                data: dt_val_rot,
-                backgroundColor: col_rot,
-                borderColor: bor_rot,
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return ' ' + context.parsed.y + ' rotulados';
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: { precision: 0,
-                        stepSize: 10   // ← incrementos de 25 en 25
-                    },
-                    title: { display: true, text: 'P. rotulados' }
-                },
-                x: {
-                    title: { display: true, text: 'Usuario' }
-                }
-            }
-        }
-    });
-}
-</script>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-md-12 col-lg-3 d-flex">
-                                    <div class="card w-100 shadow-sm mb-4">
-                                        <div class="card-header text-center bg-light">
-<?php 
-$andFechasLiberacion = "";
-$rFIniLib = date('Y-m-d');
-$rFFinLib = date('Y-m-d');
-$andFechasLiberacion = " AND p.d_date BETWEEN '$rFIniLib 00:00:00' AND '$rFFinLib 23:59:59'";
-
-// Una sola consulta agrupada por usuario (antes: 1 consulta por usuario)
+// Entregados de hoy por usuario (consulta original de "P. Entregados")
+$andFechasLiberacion = " AND p.d_date BETWEEN '$hoyProd 00:00:00' AND '$hoyProd 23:59:59'";
 $sql = "SELECT u.id, u.user, COUNT(p.id_package) AS entregados_hoy
         FROM package p
         INNER JOIN users u ON u.id = p.d_user_id
@@ -291,73 +271,76 @@ $sql = "SELECT u.id, u.user, COUNT(p.id_package) AS entregados_hoy
 $resultados = $db->select($sql);
 $tpe = array_sum(array_column($resultados, 'entregados_hoy'));
 
-$lbl_pu = [];
-$dt_pu   = [];
-foreach ($resultados as $r) {
-    $lbl_pu[] = $r['user'];              // nombre del usuario
-    $dt_pu[]  = (int)$r['entregados_hoy']; // paquetes entregados
+// Se juntan los usuarios de las dos consultas; al que le falte un tipo se le pone 0
+$prodUsuarios = [];
+foreach ($rstRot as $r) {
+    $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => (int)$r['rotulados_hoy'], 'ent' => 0];
 }
-?>
-                                        <h4 class="mb-0">P. Entregados <?php echo $tpe;?></h4>
-                                        </div>
-                                        <div class="card-body text-center">
-<div style="width: 100%; max-width: 250px; height: 100%;">
-    <canvas id="chart_pu"></canvas>
-</div>
-<script>
-const lbl_pu    = <?php echo json_encode($lbl_pu, JSON_UNESCAPED_UNICODE); ?>;
-const dt_val_pu = <?php echo json_encode($dt_pu); ?>;
-if (!lbl_pu || lbl_pu.length === 0) {
-    document.getElementById('chart_pu').insertAdjacentHTML('afterend', '<p>No hay entregas para mostrar.</p>');
-} else {
-    const puctx = document.getElementById('chart_pu').getContext('2d');
-const colors = lbl_pu.map(() => {
-    const r = Math.floor(Math.random() * 255);
-    const g = Math.floor(Math.random() * 255);
-    const b = Math.floor(Math.random() * 255);
-    return `rgba(${r}, ${g}, ${b}, 0.7)`;
+foreach ($resultados as $r) {
+    if (!isset($prodUsuarios[$r['id']])) {
+        $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => 0, 'ent' => 0];
+    }
+    $prodUsuarios[$r['id']]['ent'] = (int)$r['entregados_hoy'];
+}
+// Los más activos arriba (rotulados + entregados); empate por nombre
+uasort($prodUsuarios, function ($x, $y) {
+    return (($y['rot'] + $y['ent']) <=> ($x['rot'] + $x['ent'])) ?: strcmp($x['user'], $y['user']);
 });
-
-const borders = colors.map(c => c.replace("0.7", "1"));
-    new Chart(puctx, {
+$prodLbl = array_column($prodUsuarios, 'user');
+$prodRot = array_column($prodUsuarios, 'rot');
+$prodEnt = array_column($prodUsuarios, 'ent');
+// Alto según el número de usuarios, para que las barras no se encimen
+$prodAlto = max(160, count($prodLbl) * 32 + 50);
+?>
+                                        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap">
+                                            <h4 class="mb-0">Productividad de hoy</h4>
+                                            <span class="prod-totales"><span class="prod-dot" style="background:#2196f3;"></span><b><?php echo $tpr; ?></b> rotulados &nbsp; <span class="prod-dot" style="background:#4caf50;"></span><b><?php echo $tpe; ?></b> entregados</span>
+                                        </div>
+                                        <div class="card-body d-flex flex-column">
+                                            <!-- Llena el alto de la tarjeta (igual al bloque KPI); con muchos usuarios crece -->
+                                            <div style="position: relative; width: 100%; flex: 1 1 auto; min-height: <?php echo (int)$prodAlto; ?>px;">
+                                                <canvas id="cht_prod"></canvas>
+                                            </div>
+<script>
+(function () {
+    const lbl = <?php echo json_encode($prodLbl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+    const rot = <?php echo json_encode($prodRot); ?>;
+    const ent = <?php echo json_encode($prodEnt); ?>;
+    const canvas = document.getElementById('cht_prod');
+    if (!lbl.length) {
+        canvas.parentElement.outerHTML = '<p class="text-center" style="margin:60px 0;">Todavía no hay paquetes rotulados ni entregados hoy.</p>';
+        return;
+    }
+    new Chart(canvas.getContext('2d'), {
         type: 'bar',
         data: {
-            labels: lbl_pu,
-            datasets: [{
-                label: 'Paquetes entregados hoy',
-                data: dt_val_pu,
-                backgroundColor: colors,
-                borderColor: borders,
-                borderWidth: 1
-            }]
+            labels: lbl,
+            datasets: [
+                { label: 'Rotulados',  data: rot, backgroundColor: 'rgba(33,150,243,0.8)', borderColor: '#2196f3', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 },
+                { label: 'Entregados', data: ent, backgroundColor: 'rgba(76,175,80,0.8)',  borderColor: '#4caf50', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 }
+            ]
         },
         options: {
+            indexAxis: 'y',
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     callbacks: {
-                        label: function(context) {
-                            return ' ' + context.parsed.y + ' entregados';
+                        label: function (context) {
+                            return ' ' + context.parsed.x + ' ' + context.dataset.label.toLowerCase();
                         }
                     }
                 }
             },
             scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: { precision: 0,
-                        stepSize: 10   // ← incrementos de 25 en 25
-                    },
-                    title: { display: true, text: 'P. entregados' }
-                },
-                x: {
-                    title: { display: true, text: 'Usuario' }
-                }
+                x: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Paquetes' } },
+                y: { grid: { display: false } }
             }
         }
     });
-}
+})();
 </script>
                                         </div>
                                     </div>
@@ -435,24 +418,7 @@ const borders = colors.map(c => c.replace("0.7", "1"));
                                                      <div class="row">
                                                         <div class='col-md-6'>
                                                             <?php
-                                                           //$current_date = date('Y-m-d');
-                                                            $total_count = 0;
-                                                            foreach ($rst as $item) {
-                                                                $total_count += intval($item['count']);
-                                                            }
-                                                            // Calcular paquetes pendientes (NO cuentan para la meta del 95%)
-                                                            $pendientes = 0;
-                                                            foreach ($rst as $item) {
-                                                                if (in_array($item['id_status'], [1,2,6,7,9,10,11])) {
-                                                                    $pendientes += intval($item['count']);
-                                                                }
-                                                            }
-                                                            $entregados = $total_count - $pendientes;
-                                                            $porcentajeEntregado = ($total_count > 0)
-                                                                ? round(($entregados / $total_count) * 100, 1)
-                                                                : 0;
-                                                            $meta95 = ceil($total_count * 0.95);
-                                                            $faltan95 = max(0, $meta95 - $entregados);
+                                                            // Avance al 95%: calculado arriba (se usa también en el bloque KPI)
                                                             // Crear la tabla HTML
                                                             echo "<table class='table table-striped table-bordered nowrap table-hover' cellspacing='0' style='width:100%'>";
                                                                 echo "<tr>
