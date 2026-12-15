@@ -3,58 +3,93 @@ defined('_VALID_MOS') or die('Restricted access');
 //error_reporting(E_ALL);
 //ini_set('display_errors', '1');
 
+require_once(__DIR__.'/auth.php');
+
+// Sin sesión PHP: se recupera solo con el token (cookie HttpOnly) validado contra la BD.
+// Ya no se aceptan cookies con id, nombre o rol.
 if(!isset($_SESSION["uActive"])){
-	// check if exist cookie
-	if (isset($_COOKIE['uActive'])) {
-		echo "<h1>reasignado session</h1>";
-		$_SESSION["uId"]              = $_COOKIE['uId'] ?? null;
-		$_SESSION["uName"]            = $_COOKIE['uName'] ?? null;
-		$_SESSION["uLocation"]        = $_COOKIE['uLocation'] ?? null;
-		$_SESSION["uLocationDefault"] = $_COOKIE['uLocationDefault'] ?? null;
-		$_SESSION["uActive"]          = $_COOKIE['uActive'] ?? null;
-		$_SESSION["uMarker"]          = $_COOKIE['uMarker'] ?? null;
-		$_SESSION["uIdCatParcel"]     = $_COOKIE['uIdCatParcel'] ?? null;
-		$_SESSION["session_token"]    = $_COOKIE['session_token'] ?? null;
-		$_SESSION["uIdRole"]          = $_COOKIE['uIdRole'] ?? null;
-		echo "de la cookie a la session";
-	} else {
-		echo "cerrar session1";
+	$cookieToken = $_COOKIE['session_token'] ?? '';
+	$restored    = false;
+	if (preg_match('/^[a-f0-9]{64}$/', $cookieToken)) {
+		$rows = plpQuery($db,
+			'SELECT id, user, must_change_password, id_location_default, id_role
+			 FROM users WHERE session_token = ? AND status = 1 LIMIT 1',
+			's', [$cookieToken]
+		);
+		// El token solo revive la sesión desde un dispositivo autorizado de ese usuario
+		$deviceRowId = 0;
+		if ($rows && PLP_DEVICE_AUTH) {
+			$cookieDevice = strtolower((string)($_COOKIE[PLP_DEVICE_COOKIE] ?? ''));
+			$dev = plpValidDeviceId($cookieDevice)
+				? plpQuery($db, 'SELECT id FROM user_devices WHERE id_user = ? AND device_id = ? AND status = ? LIMIT 1',
+					'isi', [(int)$rows[0]['id'], $cookieDevice, PLP_DEVICE_AUTHORIZED])
+				: [];
+			$deviceRowId = (int)($dev[0]['id'] ?? 0);
+			if ($deviceRowId === 0) {
+				$rows = [];
+			}
+		}
+		if ($rows) {
+			session_regenerate_id(true);
+			plpLoadUserSession($db, $rows[0], $cookieToken);
+			$_SESSION['uDeviceRow'] = $deviceRowId;
+			$restored = true;
+		}
+	}
+	if (!$restored) {
+		plpDestroySession();
 		header('Location: '.BASE_URL.'/login.php');
 		die();
 	}
 }
 
-$sql     = "SELECT session_token FROM users WHERE id = ".$_SESSION["uId"];
-$dtstkn  = $db->select($sql);
-$tokenDB = $dtstkn[0]['session_token'];
-
+// En cada petición: el usuario sigue activo y su token es el vigente (sesión única).
+// También refresca rol y bandera de cambio de contraseña por si el admin los cambió.
+// Y el dispositivo con el que entró sigue autorizado (si el admin lo bloquea o revoca, sale).
+$authRows = plpQuery($db,
+	'SELECT u.session_token, u.status, u.id_role, u.must_change_password, d.status AS device_status,
+		u.full_name, u.first_name, u.last_name, u.birth_date, u.photo,
+		(SELECT r.role_name FROM cat_roles r WHERE r.id_role = u.id_role) AS role_name
+	 FROM users u
+	 LEFT JOIN user_devices d ON d.id = ? AND d.id_user = u.id
+	 WHERE u.id = ? LIMIT 1',
+	'ii', [(int)($_SESSION['uDeviceRow'] ?? 0), (int)$_SESSION["uId"]]
+);
+$authUser = $authRows[0] ?? null;
 
 if (
-    !in_array(strtolower($_SESSION['uName'] ?? ''), ['isidoroc', 'lenninr','operador_t1','operador_t2','operador_z1','operador_z2','operador_z3']) &&
-    (
-        empty($_SESSION['session_token']) ||
-        $_SESSION['session_token'] !== $tokenDB
-    )
+	!$authUser ||
+	(int)$authUser['status'] !== 1 ||
+	empty($_SESSION['session_token']) ||
+	!hash_equals((string)$authUser['session_token'], (string)$_SESSION['session_token']) ||
+	(PLP_DEVICE_AUTH && (int)($authUser['device_status'] ?? -1) !== PLP_DEVICE_AUTHORIZED)
 ) {
-    session_unset();
-    session_destroy();
-
-    // destroy cookies
-    setcookie('uId', '', time() - 3600, '/');
-    setcookie('uName', '', time() - 3600, '/');
-    setcookie('uLocationDefault', '', time() - 3600, '/');
-    setcookie('uLocation', '', time() - 3600, '/');
-    setcookie('uActive', '', time() - 3600, '/');
-    setcookie('uMarker', '', time() - 3600, '/');
-    setcookie('session_token', '', time() - 3600, '/');
-
-    header('Location: '.BASE_URL.'/login.php');
-    die();
+	plpDestroySession();
+	header('Location: '.BASE_URL.'/login.php');
+	die();
 }
 
-if(isset($_SESSION['uLocation'])){
-	$_SESSION['uLocation'] = $_SESSION['uLocation'];
-}else{
+$_SESSION['uIdRole']       = (int)$authUser['id_role'];
+$_SESSION['mustChangePwd'] = (int)$authUser['must_change_password'];
+
+// Contraseña pendiente de cambio: no se deja usar el sistema hasta cambiarla.
+$currentScript = basename($_SERVER['SCRIPT_NAME']);
+if ($_SESSION['mustChangePwd'] === 1 && $currentScript !== 'change_password.php') {
+	header('Location: '.BASE_URL.'/change_password.php');
+	die();
+}
+
+// Perfil incompleto (no admin): debe capturar nombre, apellidos y fecha de nacimiento antes de continuar.
+$_SESSION['uFullName'] = trim((string)$authUser['full_name']) !== '' ? $authUser['full_name'] : $_SESSION['uName'];
+$_SESSION['uPhoto']    = plpPhotoUrl($authUser['photo']);
+$_SESSION['uRoleName'] = $authUser['role_name'] ?? 'Sin rol';
+if ($_SESSION['mustChangePwd'] !== 1 && plpProfileIncomplete($authUser)
+	&& !in_array($currentScript, ['complete_profile.php', 'change_password.php'], true)) {
+	header('Location: '.BASE_URL.'/complete_profile.php');
+	die();
+}
+
+if(empty($_SESSION['uLocation'])){
 	$_SESSION['uLocation'] = $_SESSION['uLocationDefault'];
 }
 

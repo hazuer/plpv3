@@ -244,3 +244,36 @@ const loading = () => {
 		closeOnClickOutside: false
 	});
 }
+// Activar / desactivar bot de la ubicación actual (menú de Paquetes y de Admin; roles 1 y 2)
+$(document).on("click", "#onOffBot", function (e) {
+	e.preventDefault();
+	let enable = ($(this).data("enable") == 1) ? 0 : 1;
+	let txtBot = (enable == 1) ? "Bot activo" : "Bot inactivo";
+
+	let formData = new FormData();
+	formData.append('enable', enable);
+	formData.append('id_location', $('#option-location').val());
+	formData.append('option', 'onOffBot');
+
+	$.ajax({
+		url: `${base_url}/controllers/packageController.php`,
+		type: 'POST',
+		data: formData,
+		cache: false,
+		contentType: false,
+		processData: false,
+	}).done(function (response) {
+		if (response && response.success === 'false') {
+			swal("Atención", response.message || "No fue posible cambiar el bot", "warning");
+			return;
+		}
+		swal(`${txtBot}`, "", "success");
+		$('.swal-button-container').hide();
+		setTimeout(function () {
+			swal.close();
+			window.location.reload();
+		}, 1500);
+	}).fail(function (e) {
+		console.log("Opps algo salió mal", e);
+	});
+});

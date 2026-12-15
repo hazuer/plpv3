@@ -8,6 +8,10 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 //require_once('includes/session.php');
 
 if(isset($_SESSION["uActive"])){
+    if(!empty($_SESSION["mustChangePwd"])){
+        header('Location: '.BASE_URL.'/change_password.php');
+        die();
+    }
     if($_SESSION["uIdRole"]==3){
         header('Location: '.BASE_URL.'/packages.php');
         die();
@@ -392,14 +396,10 @@ if(isset($_SESSION["uActive"])){
       </div>
       <script>
         (function () {
-            let deviceId = localStorage.getItem('device_id');
-            if (!deviceId) {
-                deviceId = crypto.randomUUID();
-                localStorage.setItem('device_id', deviceId);
-            }
-            document.cookie =
-                "device_id=" + deviceId +
-                ";path=/;max-age=31536000";
+            // El identificador del dispositivo lo genera y guarda el servidor (cookie HttpOnly).
+            // Aquí solo se envía la copia de localStorage como respaldo, si existe.
+            let deviceId = '';
+            try { deviceId = localStorage.getItem('device_id') || ''; } catch (e) {}
             const input = document.getElementById('device_id');
             if (input) {
                 input.value = deviceId;

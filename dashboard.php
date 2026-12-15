@@ -271,30 +271,52 @@ $sql = "SELECT u.id, u.user, COUNT(p.id_package) AS entregados_hoy
 $resultados = $db->select($sql);
 $tpe = array_sum(array_column($resultados, 'entregados_hoy'));
 
+// Registrados hoy por usuario, separados: manual = formulario (id_type_mode 1), OCR (3); no incluye los de puppeteer (2)
+$sql = "SELECT u.id, u.user, SUM(p.id_type_mode = 1) AS manuales_hoy, SUM(p.id_type_mode = 3) AS ocr_hoy
+        FROM package p
+        INNER JOIN users u ON u.id = p.c_user_id
+        WHERE p.id_type_mode IN (1, 3)
+        AND p.id_location IN ($id_location)
+        AND p.c_date BETWEEN '$hoyProd 00:00:00' AND '$hoyProd 23:59:59'
+        GROUP BY u.id, u.user
+        ORDER BY u.user";
+$rstMan = $db->select($sql);
+$tpm_man = array_sum(array_column($rstMan, 'manuales_hoy'));
+$tpm_ocr = array_sum(array_column($rstMan, 'ocr_hoy'));
+
 // Se juntan los usuarios de las dos consultas; al que le falte un tipo se le pone 0
 $prodUsuarios = [];
 foreach ($rstRot as $r) {
-    $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => (int)$r['rotulados_hoy'], 'ent' => 0];
+    $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => (int)$r['rotulados_hoy'], 'ent' => 0, 'man' => 0, 'ocr' => 0];
 }
 foreach ($resultados as $r) {
     if (!isset($prodUsuarios[$r['id']])) {
-        $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => 0, 'ent' => 0];
+        $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => 0, 'ent' => 0, 'man' => 0, 'ocr' => 0];
     }
     $prodUsuarios[$r['id']]['ent'] = (int)$r['entregados_hoy'];
 }
-// Los más activos arriba (rotulados + entregados); empate por nombre
+foreach ($rstMan as $r) {
+    if (!isset($prodUsuarios[$r['id']])) {
+        $prodUsuarios[$r['id']] = ['user' => $r['user'], 'rot' => 0, 'ent' => 0, 'man' => 0, 'ocr' => 0];
+    }
+    $prodUsuarios[$r['id']]['man'] = (int)$r['manuales_hoy'];
+    $prodUsuarios[$r['id']]['ocr'] = (int)$r['ocr_hoy'];
+}
+// Los más activos arriba (rotulados + entregados + manual + OCR); empate por nombre
 uasort($prodUsuarios, function ($x, $y) {
-    return (($y['rot'] + $y['ent']) <=> ($x['rot'] + $x['ent'])) ?: strcmp($x['user'], $y['user']);
+    return (($y['rot'] + $y['ent'] + $y['man'] + $y['ocr']) <=> ($x['rot'] + $x['ent'] + $x['man'] + $x['ocr'])) ?: strcmp($x['user'], $y['user']);
 });
 $prodLbl = array_column($prodUsuarios, 'user');
 $prodRot = array_column($prodUsuarios, 'rot');
 $prodEnt = array_column($prodUsuarios, 'ent');
+$prodMan = array_column($prodUsuarios, 'man');
+$prodOcr = array_column($prodUsuarios, 'ocr');
 // Alto según el número de usuarios, para que las barras no se encimen
-$prodAlto = max(160, count($prodLbl) * 32 + 50);
+$prodAlto = max(160, count($prodLbl) * 48 + 50);
 ?>
                                         <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap">
                                             <h4 class="mb-0">Productividad de hoy</h4>
-                                            <span class="prod-totales"><span class="prod-dot" style="background:#2196f3;"></span><b><?php echo $tpr; ?></b> rotulados &nbsp; <span class="prod-dot" style="background:#4caf50;"></span><b><?php echo $tpe; ?></b> entregados</span>
+                                            <span class="prod-totales"><span class="prod-dot" style="background:#2196f3;"></span><b><?php echo $tpr; ?></b> rotulados &nbsp; <span class="prod-dot" style="background:#4caf50;"></span><b><?php echo $tpe; ?></b> entregados &nbsp; <span class="prod-dot" style="background:#ff9800;"></span><b><?php echo $tpm_man; ?></b> manual &nbsp; <span class="prod-dot" style="background:#9c27b0;"></span><b><?php echo $tpm_ocr; ?></b> OCR</span>
                                         </div>
                                         <div class="card-body d-flex flex-column">
                                             <!-- Llena el alto de la tarjeta (igual al bloque KPI); con muchos usuarios crece -->
@@ -306,9 +328,11 @@ $prodAlto = max(160, count($prodLbl) * 32 + 50);
     const lbl = <?php echo json_encode($prodLbl, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
     const rot = <?php echo json_encode($prodRot); ?>;
     const ent = <?php echo json_encode($prodEnt); ?>;
+    const man = <?php echo json_encode($prodMan); ?>;
+    const ocr = <?php echo json_encode($prodOcr); ?>;
     const canvas = document.getElementById('cht_prod');
     if (!lbl.length) {
-        canvas.parentElement.outerHTML = '<p class="text-center" style="margin:60px 0;">Todavía no hay paquetes rotulados ni entregados hoy.</p>';
+        canvas.parentElement.outerHTML = '<p class="text-center" style="margin:60px 0;">Todavía no hay paquetes rotulados, entregados ni registrados a mano o por OCR hoy.</p>';
         return;
     }
     new Chart(canvas.getContext('2d'), {
@@ -317,7 +341,9 @@ $prodAlto = max(160, count($prodLbl) * 32 + 50);
             labels: lbl,
             datasets: [
                 { label: 'Rotulados',  data: rot, backgroundColor: 'rgba(33,150,243,0.8)', borderColor: '#2196f3', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 },
-                { label: 'Entregados', data: ent, backgroundColor: 'rgba(76,175,80,0.8)',  borderColor: '#4caf50', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 }
+                { label: 'Entregados', data: ent, backgroundColor: 'rgba(76,175,80,0.8)',  borderColor: '#4caf50', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 },
+                { label: 'Manual',      data: man, backgroundColor: 'rgba(255,152,0,0.8)',  borderColor: '#ff9800', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 },
+                { label: 'OCR',        data: ocr, backgroundColor: 'rgba(156,39,176,0.8)', borderColor: '#9c27b0', borderWidth: 1, borderRadius: 3, maxBarThickness: 22 }
             ]
         },
         options: {

@@ -24,6 +24,24 @@
     border-color: #03a9f4;
     box-shadow: 0 0 5px rgba(3,169,244,0.4);
 }
+/* Celular: todo en una sola fila (botones más angostos e iconos más juntos) */
+@media (max-width: 576px) {
+    .topbar .full { flex-wrap: nowrap; }
+    .topbar .sidebar_toggle { padding: 14px 14px 13px; flex: 0 0 auto; }
+    .left_topbar { gap: 0; flex: 0 0 auto; margin-right: auto; }
+    .left_topbar .icon_info ul.user_profile_dd { margin: 0 0 0 6px; }
+    .left_topbar .icon_info ul.user_profile_dd > li { padding: 12px 12px; }
+    .left_topbar .icon_info ul.user_profile_dd > li span { padding: 0; }
+    .left_topbar .icon_info ul.user_profile_dd li > a::after { display: none; }
+    .right_topbar { margin: 0 4px 0 0 !important; flex: 0 1 auto; min-width: 0; }
+    .right_topbar .icon_info ul:first-child { display: flex; flex-wrap: nowrap; }
+    .right_topbar .icon_info ul li { width: 28px; margin: 15px 0 0 1px; }
+    .right_topbar .icon_info span.badge { font-size: 9px; line-height: 13px; width: 16px; height: 16px; padding: 1px 3px; top: -6px; right: -4px; }
+}
+/* Pantallas muy angostas: el pastel del cumpleaños se oculta (el aviso sigue saliendo) */
+@media (max-width: 359px) {
+    .right_topbar .birthday-reminder { display: none; }
+}
 </style>
 <div class="topbar">
     <nav class="navbar navbar-expand-lg navbar-light">
@@ -40,7 +58,17 @@
             <?php
             $colorActiveMenu = '';
             $nameOptionMenu      = '';
-            if($pagina=='packages'){ $colorActiveMenu="#2196f3"; $nameOptionMenu='Paquetes'; }
+            if($pagina=='packages' || $pagina=='inventory'){ $colorActiveMenu="#2196f3"; $nameOptionMenu='Paquetes'; }
+
+            // Bot de la ubicación actual: lo administran Administrador (1) y Operador CEDIS (2)
+            $canManageBot = in_array((int)$_SESSION["uIdRole"], [1, 2], true);
+            $enable_bot = 0;
+            if($canManageBot && ($pagina=='packages' || $pagina=='inventory' || $pagina=='admin')){
+                $idBotLocation = (int)$_SESSION['uLocation'];
+                $rstBot = $db->select("SELECT enable_bot FROM cat_location WHERE id_location = $idBotLocation");
+                $enable_bot = (int)($rstBot[0]['enable_bot'] ?? 0);
+            }
+            $text_enable_bot = ($enable_bot==1) ? "Desactivar Bot" : "Activar Bot";
             if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates' || $pagina=='p_confirm'){$colorActiveMenu="#009688"; $nameOptionMenu='WhatsApp'; }
             if($pagina=='reports' || $pagina=='reportspe'|| $pagina=='prereg' || $pagina=='audit' || $pagina=='grouped' || $pagina=='pre_qr'){ $colorActiveMenu="#673ab7"; $nameOptionMenu='Reportes'; }
             if($pagina=='contacts'){ $colorActiveMenu="#e91e63"; $nameOptionMenu='Contactos'; }
@@ -68,6 +96,17 @@
                                     <a href="#" id="btn-folio"><span>Folio</span></a>
                                     <a href="#" id="btn-ocurre"><span>Crear código barras</span></a>
                                     <a href="#" id="btn-sync"><span>Guías no liberadas</span></a>
+                                <?php
+                                }
+                                if($pagina=='inventory'){
+                                ?>
+                                    <a href="packages.php"><span>Paquetes</span></a>
+                                <?php
+                                }
+                                if(($pagina=='packages' || $pagina=='inventory') && $canManageBot){
+                                ?>
+                                    <a href="inventory.php"><span>Inventario</span></a>
+                                    <a href="#" id="onOffBot" data-enable="<?php echo $enable_bot; ?>"><span><?php echo $text_enable_bot; ?></span></a>
                                 <?php
                                 }
                                 if($pagina=='whatsapp' || $pagina=='status_meta' || $pagina=='admin_templates' || $pagina=='p_confirm'){
@@ -98,8 +137,9 @@
 								}
                                 if($pagina=='admin'){
 								?>
-                                 <a href="admin.php"><span>Inventario</span></a>
-                                 <a href="#" id="onOffBot" data-enable="<?php echo $enable_bot; ?>"><span><?php echo $text_enable_bot; // from admin.php?></span></a>
+                                 <a href="admin.php"><span>Usuarios</span></a>
+                                 <a href="#" id="btn-add-user"><span>Nuevo usuario</span></a>
+                                 <a href="#" id="onOffBot" data-enable="<?php echo $enable_bot; ?>"><span><?php echo $text_enable_bot; ?></span></a>
                                  <!-- <a href="dashboard.html"><span>Cambiar estatus</span></a>
                                  <a href="dashboard.html"><span>Cambiar ubicación</span></a> -->
                                  <?php 
@@ -142,18 +182,12 @@
                         <li><a href="#" id="btn-test"><i class="fa fa-mobile blue1_color fa-lg"></i></a></li>
                         <li><a href="#" id="btn-scan-qr"><i class="fa fa-qrcode blue1_color fa-lg"></i></a></li>
                         <?php } ?>
-                        <?php 
-                        if($totalMensajeSinLeer>0){
-                        ?>
-                        <li><a href="whatsapp.php"><i class="fa fa-whatsapp green_color fa-lg"></i><span class="badge online_animation"><?php
-                         echo $totalMensajeSinLeer;
-                        }
-                        if($tPConfirm>0){
-                        ?>
-                        <li><a href="p_confirm.php"><i class="fa fa-flag-o green_color fa-lg"></i><span class="badge online_animation"><?php
-                         echo $tPConfirm;
-                        }
-                        ?></span></a></li>
+                        <?php if($totalMensajeSinLeer>0){ ?>
+                        <li><a href="whatsapp.php" title="Mensajes sin leer"><i class="fa fa-whatsapp green_color fa-lg"></i><span class="badge online_animation"><?php echo (int)$totalMensajeSinLeer; ?></span></a></li>
+                        <?php } ?>
+                        <?php if($tPConfirm>0){ ?>
+                        <li><a href="p_confirm.php" title="Paquetes confirmados"><i class="fa fa-flag-o green_color fa-lg"></i><span class="badge online_animation"><?php echo (int)$tPConfirm; ?></span></a></li>
+                        <?php } ?>
                     </ul>
                     <ul class="user_profile_dd">
                         <li>

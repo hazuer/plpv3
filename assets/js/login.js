@@ -13,7 +13,9 @@ $(document).ready(function() {
 		let formData = new FormData();
 		formData.append('username',username.val());
 		formData.append('password',password.val());
-		formData.append('device_id', localStorage.getItem('device_id'));
+		let storedDeviceId = '';
+		try { storedDeviceId = localStorage.getItem('device_id') || ''; } catch(e) {}
+		formData.append('device_id', storedDeviceId);
 		formData.append('option','login');
 		$.ajax( {
 		url        : `${base_url}/controllers/loginController.php`,
@@ -31,19 +33,15 @@ $(document).ready(function() {
 			setTimeout(function(){
 				swal.close();
 
-				if(response.device === 'invalid'){
-					swal(
-						"Error",
-						"No fue posible identificar el dispositivo.",
-						"error"
-					);
-					return;
+				// El servidor confirma el identificador del dispositivo: se guarda también en el navegador
+				if(response.device_id){
+					try { localStorage.setItem('device_id', response.device_id); } catch(e) {}
 				}
-				
+
 				if(response.device === 'pending'){
 					swal(
-						"Dispositivo pendiente",
-						"Tu dispositivo fue registrado y está pendiente de autorización.",
+						"Dispositivo pendiente de autorización",
+						"Tu solicitud ya está con el administrador. Avísale para que autorice este dispositivo y vuelve a iniciar sesión.",
 						"warning"
 					);
 					return;
@@ -58,7 +56,9 @@ $(document).ready(function() {
 					return;
 				}
 				if(response.success==='true'){
-					if(response.idRole==3){
+					if(response.mustChangePassword==1){
+						window.location.href = `${base_url}/change_password.php`;
+					}else if(response.idRole==3){
 						window.location.href = `${base_url}/packages.php`;
 					}else{
 						window.location.href = `${base_url}/dashboard.php`;

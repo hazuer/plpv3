@@ -99,7 +99,7 @@ foreach ($dataLocation as $location) {
                 $texto = "";
                 $texto .= "📦 *Recordatorio J&T Express - ".$location_desc ."*\n\n";
                 $texto .= "Hola 👋\n\n";
-                $texto .= "Te recordamos que tu paquete estará disponible *únicamente el día de hoy* hasta las *".$horaCierre." hrs*.\n\n";
+                $texto .= "Te recordamos que tu paquete estará disponible *únicamente el día de hoy*".($horaCierre !== "" ? " hasta las *".$horaCierre." hrs*" : "").".\n\n";
                 $texto .= "⚠️ Si no puedes recogerlo dentro del horario establecido, tu paquete será *devuelto al remitente* el día de mañana *".$tomorrow."*.\n\n";
                 $texto .= "Si no te es posible pasar hoy, puedes *autorizar a Paquetería Los Pinos para recibir tu paquete en tu nombre*. De esta forma evitaremos su devolución al remitente y, una vez recibido, te notificaremos la nueva fecha y horario en que estará disponible para su recolección.\n\n";
                 $texto .= "¿Deseas autorizar a Paquetería Los Pinos para recibir tu paquete?\n\n";
@@ -307,7 +307,7 @@ function getHorarioHoy($jsonHorario) {
     if ($horario_hoy) {
         $texto_hoy .= "de {$horario_hoy['open']} hrs. a {$horario_hoy['close']} hrs.*";
     } else {
-        $texto_hoy .= "no tenemos horario registrado";
+        $texto_hoy .= "cerrado*"; // día sin horario = CDI cerrado (Admin > Horarios)
     }
 
     // === MAÑANA ===

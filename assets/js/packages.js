@@ -268,7 +268,10 @@ $(document).ready(function () {
 
 			if (row.id_status != 1) {
 				$('#phone').prop('disabled', true);
-				$('#receiver').prop('disabled', true);
+				// Si el contacto llegó sin nombre (dato incompleto), se deja editable
+				// para que el usuario pueda capturarlo y no quede bloqueado el cambio de estatus
+				let hasReceiver = (row.receiver ?? '').toString().trim() !== '';
+				$('#receiver').prop('disabled', hasReceiver);
 			}
 			$('#btn-erase').hide();
 		} else {

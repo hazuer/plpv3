@@ -106,9 +106,14 @@ switch ($_POST['option']) {
 	break;
 
 	case 'changeLocation':
-		$id_location           = $_POST['id_location'];
+		// Solo ids numéricos (o lista "1,2"): este valor se usa dentro de consultas IN (...)
+		$id_location = preg_replace('/[^0-9,]/', '', (string)($_POST['id_location'] ?? ''));
+		$id_location = trim(preg_replace('/,+/', ',', $id_location), ',');
+		if ($id_location === '' || empty($_SESSION['uActive'])) {
+			echo json_encode(['success' => 'false', 'message' => 'Ubicación inválida']);
+			break;
+		}
 		$_SESSION['uLocation'] = $id_location;
-		setcookie('uLocation', $id_location, time() + 3600, '/');
 		$result = [
 			'success'  => 'true',
 			'dataJson' => $id_location,
@@ -1895,8 +1900,17 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 	break;
 
 	case 'onOffBot':
-		$enable      = $_POST['enable'];
-		$id_location = $_POST['id_location'];
+		// Solo Administrador (1) y Operador CEDIS (2)
+		if (empty($_SESSION['uActive']) || !in_array((int)($_SESSION['uIdRole'] ?? 0), [1, 2], true)) {
+			echo json_encode(['success' => 'false', 'message' => 'No tienes permiso para cambiar el bot']);
+			break;
+		}
+		$enable      = ((int)($_POST['enable'] ?? 0) === 1) ? 1 : 0;
+		$id_location = (int)($_POST['id_location'] ?? 0);
+		if ($id_location <= 0) {
+			echo json_encode(['success' => 'false', 'message' => 'Ubicación inválida']);
+			break;
+		}
 		$data['enable_bot'] = $enable;
 		$result = $db->update('cat_location',$data," `id_location` = $id_location");
 		echo json_encode($result);

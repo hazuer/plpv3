@@ -590,7 +590,7 @@ function getHorarioHoy($jsonHorario) {
     if ($horario_hoy) {
         $texto_hoy .= "de {$horario_hoy['open']} hrs. a {$horario_hoy['close']} hrs.*";
     } else {
-        $texto_hoy .= "no tenemos horario registrado";
+        $texto_hoy .= "cerrado*"; // día sin horario = CDI cerrado (Admin > Horarios)
     }
 
     // === MAÑANA ===

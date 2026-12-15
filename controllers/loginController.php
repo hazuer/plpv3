@@ -7,10 +7,11 @@ define( '_VALID_MOS', 1 );
 
 require_once('../includes/configuration.php');
 require_once('../includes/DB.php');
+require_once('../includes/auth.php');
 
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 
-switch ($_REQUEST['option']) {
+switch ($_REQUEST['option'] ?? '') {
 	case 'login':
 		if(empty($_POST['username']) || empty($_POST['password'])){
 			header('Location: '.BASE_URL);
@@ -20,122 +21,143 @@ switch ($_REQUEST['option']) {
 
 			$result = ['success'=>'false'];
 			try {
-			    $u = $_POST['username'];
-			    $p = $_POST['password'];
-			    $sql ="SELECT * FROM users 
-				WHERE 1 
-				AND user = '$u' 
-				AND password = md5('$p') 
-				AND status IN(1)
-				LIMIT 1";
-				$user = $db->select($sql);
-				if(isset($user[0]['id'])) {
-					// start user by device
-					$idUser = $user[0]['id'];
-					/*if (!in_array($idUser, [4, 28, 29, 30, 31, 32])) {
-						$deviceId = trim($_POST['device_id'] ?? '');
+			    $u = trim((string)$_POST['username']);
+			    $p = (string)$_POST['password'];
 
-						if(empty($deviceId)){
+				$rows = plpQuery($db,
+					'SELECT id, user, password, must_change_password, id_location_default, id_role, session_token
+					 FROM users WHERE user = ? AND status = 1 LIMIT 1',
+					's', [$u]
+				);
+				$user = $rows[0] ?? null;
+
+				if($user && plpPasswordVerify($p, $user['password'])) {
+					// Autorización por dispositivo (todos los roles)
+					$idUser   = (int)$user['id'];
+					$deviceId = plpResolveDeviceId(trim((string)($_POST['device_id'] ?? '')));
+					$deviceRowId = 0;
+					if (PLP_DEVICE_AUTH) {
+						$device = plpCheckDevice($db, $user, $deviceId);
+						if ($device['status'] !== 'ok') {
 							echo json_encode([
-								'success' => 'false',
-								'device'  => 'invalid'
+								'success'   => 'false',
+								'device'    => $device['status'],   // pending | blocked
+								'device_id' => $deviceId,
 							]);
 							die();
 						}
-						$sql = "SELECT *
-								FROM user_devices
-								WHERE id_user = $idUser
-								AND device_id = '$deviceId'
-								LIMIT 1";
-						$device = $db->select($sql);
-						if(count($device) == 0){
-							$data = [];
-							$data['id_user']    = $idUser;
-							$data['device_id']  = $deviceId;
-							$data['status']     = 0;
-							$data['created_at'] = date('Y-m-d H:i:s');
-							$userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-
-							$browser = getBrowser($userAgent);
-							$os      = getOS($userAgent);
-
-							$data['browser'] = $browser;
-							$data['os']      = $os;
-							$db->insert('user_devices',$data);
-							echo json_encode([
-								'success' => 'false',
-								'device'  => 'pending'
-							]);
-							die();
-						}
-						if($device[0]['status'] == 0){
-							echo json_encode([
-								'success' => 'false',
-								'device'  => 'pending'
-							]);
-							die();
-						}
-						if($device[0]['status'] == 2){
-							echo json_encode([
-								'success' => 'false',
-								'device'  => 'blocked'
-							]);
-							die();
-						}
-											// actualizar último acceso
-						$upd = [];
-						$upd['last_access'] = date('Y-m-d H:i:s');
-						$db->update('user_devices',	$upd,"id = ".$device[0]['id']);
-					}*/
-					///end auth by user+device
-					$token = bin2hex(random_bytes(32)); // token único
-					$_SESSION["uId"]       = $user[0]['id'];
-					$_SESSION["uName"]     = $u;
-					$_SESSION["uActive"]   = true;
-					$_SESSION["uMarker"]   = 'black';
-					$_SESSION["uIdCatParcel"]     = 1;
-					$_SESSION['session_token']    = $token;
-					$_SESSION["uLocationDefault"] = $user[0]['id_location_default'];
-					$_SESSION["uIdRole"]          = $user[0]['id_role'];
-					$result                       = ['success' => 'true','idRole'=>$user[0]['id_role']];
-
-					$dtkn['session_token'] = $token;
-					$dtkn['last_login']    = date("Y-m-d H:i:s");
-					$idx = $user[0]['id'];
-					$db->update('users',$dtkn," `id` = $idx");
-
-					// Duración de la cookie en segundos (8 horas)
-					$cookieDuration = 8 * 60 * 60;
-					// Iterar sobre $_SESSION y establecer cookies para cada elemento
-					foreach ($_SESSION as $key => $value) {
-						// Establecer una cookie con el nombre de la variable de sesión y su valor
-						setcookie($key, $value, time() + $cookieDuration, "/"); // Caduca en 8 horas
+						$deviceRowId = (int)$device['row_id'];
 					}
-					setcookie('uLocation', $_SESSION["uLocationDefault"], time() + $cookieDuration, "/"); // Caduca en 8 horas
-					$sql  = "SELECT voice FROM folio WHERE 1 AND id_location = ".$user[0]['id_location_default'];
-					$rstF = $db->select($sql);
-					$_SESSION["uVoice"] = $rstF[0]['voice'];
+
+					// Contraseña MD5 heredada: se migra a bcrypt con la contraseña recién validada
+					$newHash = plpPasswordIsLegacy($user['password']) ? password_hash($p, PASSWORD_DEFAULT) : null;
+
+					// Si no cumple la política, se pide cambiarla antes de entrar
+					$mustChange = ((int)$user['must_change_password'] === 1 || !plpPasswordPolicyOk($p)) ? 1 : 0;
+					$user['must_change_password'] = $mustChange;
+
+					// Sesión única: cada login invalida el token anterior.
+					// Los administradores comparten el token vigente para tener varias sesiones abiertas.
+					$isAdmin = (int)$user['id_role'] === PLP_ROLE_ADMIN;
+					$token   = ($isAdmin && !empty($user['session_token']))
+						? $user['session_token']
+						: bin2hex(random_bytes(32));
+
+					if ($newHash !== null) {
+						plpExecute($db,
+							'UPDATE users SET password = ?, must_change_password = ?, session_token = ?, last_login = ' . plpNowSql() . ' WHERE id = ?',
+							'sisi', [$newHash, $mustChange, $token, $idUser]
+						);
+					} else {
+						plpExecute($db,
+							'UPDATE users SET must_change_password = ?, session_token = ?, last_login = ' . plpNowSql() . ' WHERE id = ?',
+							'isi', [$mustChange, $token, $idUser]
+						);
+					}
+
+					session_regenerate_id(true);
+					plpClearAuthCookies();
+					plpLoadUserSession($db, $user, $token);
+					$_SESSION['uDeviceRow'] = $deviceRowId;
+					plpSetTokenCookie($token);
+
+					$result = [
+						'success'            => 'true',
+						'device_id'          => $deviceId,
+						'idRole'             => (int)$user['id_role'],
+						'mustChangePassword' => $mustChange,
+					];
 				}
 
 				echo json_encode($result);
 				die();
 			} catch (Exception $e) {
-				echo json_encode(['error' => 'Exception caught', 'message' => $e->getMessage()]);
+				echo json_encode(['success' => 'false', 'error' => 'Exception caught']);
 			}
 		}
 	break;
 
+	case 'changePassword':
+		header('Content-Type: application/json; charset=utf-8');
+		$idUser = (int)($_SESSION['uId'] ?? 0);
+		if ($idUser <= 0 || empty($_SESSION['session_token'])) {
+			echo json_encode(['success' => 'false', 'message' => 'La sesión expiró, vuelve a iniciar sesión.', 'expired' => 1]);
+			die();
+		}
+
+		$current = (string)($_POST['current_password'] ?? '');
+		$new     = (string)($_POST['new_password'] ?? '');
+		$confirm = (string)($_POST['confirm_password'] ?? '');
+
+		$rows = plpQuery($db,
+			'SELECT password, id_role FROM users WHERE id = ? AND status = 1 AND session_token = ? LIMIT 1',
+			'is', [$idUser, $_SESSION['session_token']]
+		);
+		if (!$rows) {
+			echo json_encode(['success' => 'false', 'message' => 'La sesión expiró, vuelve a iniciar sesión.', 'expired' => 1]);
+			die();
+		}
+		if (!plpPasswordVerify($current, $rows[0]['password'])) {
+			echo json_encode(['success' => 'false', 'message' => 'La contraseña actual no es correcta.']);
+			die();
+		}
+		if ($new !== $confirm) {
+			echo json_encode(['success' => 'false', 'message' => 'La confirmación no coincide con la nueva contraseña.']);
+			die();
+		}
+		if (!plpPasswordPolicyOk($new)) {
+			echo json_encode(['success' => 'false', 'message' => plpPasswordPolicyText()]);
+			die();
+		}
+		if (plpPasswordVerify($new, $rows[0]['password'])) {
+			echo json_encode(['success' => 'false', 'message' => 'La nueva contraseña debe ser distinta a la actual.']);
+			die();
+		}
+
+		plpExecute($db,
+			'UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?',
+			'si', [password_hash($new, PASSWORD_DEFAULT), $idUser]
+		);
+		$_SESSION['mustChangePwd'] = 0;
+
+		echo json_encode([
+			'success'  => 'true',
+			'redirect' => plpHomeByRole($rows[0]['id_role']),
+		]);
+		die();
+	break;
+
 	case 'logoff':
-		session_unset();
-		session_destroy();
-		//destroy cookies
-		setcookie('uId', '', time() - 3600, '/');
-		setcookie('uName', '', time() - 3600, '/');
-		setcookie('uLocationDefault', '', time() - 3600, '/');
-		setcookie('uLocation', '', time() - 3600, '/');
-		setcookie('uActive', '', time() - 3600, '/');
-		setcookie('uMarker', '', time() - 3600, '/');
-		setcookie('session_token', '', time() - 3600, '/');
+		// Usuarios con sesión única: se invalida el token en BD para que la cookie no reviva la sesión.
+		// Los administradores comparten token entre equipos, así que no se toca para no cerrar los demás.
+		$idUser = (int)($_SESSION['uId'] ?? 0);
+		if ($idUser > 0 && (int)($_SESSION['uIdRole'] ?? 0) !== PLP_ROLE_ADMIN && !empty($_SESSION['session_token'])) {
+			plpExecute($db,
+				'UPDATE users SET session_token = NULL WHERE id = ? AND session_token = ?',
+				'is', [$idUser, $_SESSION['session_token']]
+			);
+		}
+		plpDestroySession();
 
 		header('Location: '.BASE_URL.'/login.php');
 		die();
@@ -145,41 +167,6 @@ switch ($_REQUEST['option']) {
 		header('Location: '.BASE_URL);
 		die();
 	break;
-}
-
-function getBrowser($ua){
-    if (strpos($ua, 'Edg') !== false) {
-        return 'Edge';
-    }
-    if (strpos($ua, 'Chrome') !== false) {
-        return 'Chrome';
-    }
-    if (strpos($ua, 'Firefox') !== false) {
-        return 'Firefox';
-    }
-    if (strpos($ua, 'Safari') !== false) {
-        return 'Safari';
-    }
-    return 'Desconocido';
-}
-
-function getOS($ua){
-    if (strpos($ua, 'Windows NT 10.0') !== false) {
-        return 'Windows 10/11';
-    }
-    if (strpos($ua, 'Android') !== false) {
-        return 'Android';
-    }
-    if (strpos($ua, 'iPhone') !== false) {
-        return 'iPhone';
-    }
-    if (strpos($ua, 'Mac OS X') !== false) {
-        return 'MacOS';
-    }
-    if (strpos($ua, 'Linux') !== false) {
-        return 'Linux';
-    }
-    return 'Desconocido';
 }
 
 ?>
