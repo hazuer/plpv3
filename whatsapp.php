@@ -76,7 +76,7 @@ $template = $db->select($sqlTemplates);
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
                                     <?php 
-                                    $chPhone = $_POST['chPhone'] ?? null;
+                                    $chPhone = preg_replace('/\D/', '', (string)($_POST['chPhone'] ?? '')); // solo dígitos
                                     ?>
 
                                  <form id="frm-msj-meta" action="<?php echo BASE_URL;?>/whatsapp.php" method="POST">
@@ -148,7 +148,8 @@ $template = $db->select($sqlTemplates);
                                              LIMIT 1";
 
                                              $rstCheck = $db->select($sqlGetContac);
-                                             $contact_name = $rstCheck[0]['contact_name'] ?? '';
+                                             $contact_name = htmlspecialchars($rstCheck[0]['contact_name'] ?? '', ENT_QUOTES, 'UTF-8');
+                                             $chat['sender_phone'] = htmlspecialchars($chat['sender_phone'], ENT_QUOTES, 'UTF-8');
 
                                                 // Formatear fecha
                                                 $formatter = new IntlDateFormatter(

@@ -15,6 +15,10 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 
 header('Content-Type: application/json; charset=utf-8');
 
+// Todas las acciones requieren sesión vigente (token, usuario activo y dispositivo autorizado)
+require_once('../includes/auth.php');
+plpRequireApiRole($db, [PLP_ROLE_ADMIN, PLP_ROLE_CEDIS, PLP_ROLE_ROUTE]);
+
 function uploadMediaMeta($phoneNumberId, $tokenWaba, $fullFilePath){
     $url = "https://graph.facebook.com/v23.0/".$phoneNumberId."/media";
     $mimeType = mime_content_type($fullFilePath);
@@ -89,7 +93,7 @@ function sendImageMeta(
     return json_decode($response, true);
 }
 
-switch ($_POST['option']) {
+switch ($_POST['option'] ?? '') {
 	case 'sendTemplate':
 		$result   = [];
 		$success  = 'false';
@@ -635,6 +639,84 @@ LIMIT 50
 			$jsonRst = ['success' => true, 'data' => $rst];
 		}
 		echo json_encode($jsonRst);
+	break;
+
+	case 'phoneStats':
+		// Historial de paquetes del número en todas las sucursales (igual que infoGuias)
+		$phone10 = substr(preg_replace('/\D/', '', $_POST['tophone'] ?? ''), -10);
+		if (strlen($phone10) !== 10) {
+			echo json_encode(['success' => false, 'message' => 'Número no válido.']);
+			exit;
+		}
+
+		try {
+			// 3 = Entregado, 4 = Devuelto; lo demás sigue en proceso
+			$sum = plpQuery($db,
+				"SELECT
+					COUNT(*) AS total,
+					SUM(p.id_status = 3) AS delivered,
+					SUM(p.id_status = 4) AS returned,
+					SUM(p.id_status NOT IN (3,4)) AS active,
+					SUM(p.id_status = 5 OR EXISTS (
+						SELECT 1 FROM logger l WHERE l.id_package = p.id_package AND l.new_id_status = '5'
+					)) AS confirmed,
+					MIN(p.c_date) AS first_date,
+					MAX(p.c_date) AS last_date,
+					MAX(CASE WHEN p.id_status = 3 THEN p.d_date END) AS last_delivery,
+					AVG(CASE WHEN p.id_status = 3 AND p.d_date >= p.c_date THEN TIMESTAMPDIFF(MINUTE, p.c_date, p.d_date) END) / 60 AS avg_hours,
+					MIN(CASE WHEN p.id_status NOT IN (3,4) THEN p.c_date END) AS oldest_active
+				FROM package p
+				INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+				WHERE cc.phone = ?",
+				's', [$phone10]
+			)[0];
+
+			if ((int)$sum['total'] === 0) {
+				echo json_encode(['success' => true, 'data' => null]);
+				exit;
+			}
+
+			$groupBy = function ($name, $join) use ($db, $phone10) {
+				$rows = plpQuery($db,
+					"SELECT $name AS name, COUNT(*) AS total
+					FROM package p
+					INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+					$join
+					WHERE cc.phone = ?
+					GROUP BY $name
+					ORDER BY total DESC",
+					's', [$phone10]
+				);
+				return array_map(function ($r) {
+					return ['name' => (string)$r['name'], 'total' => (int)$r['total']];
+				}, $rows);
+			};
+			$names = $groupBy('UPPER(TRIM(cc.contact_name))', '');
+
+			$oldestDays = $sum['oldest_active'] === null ? null
+				: (int)(new DateTime(substr($sum['oldest_active'], 0, 10)))->diff(new DateTime('today'))->days;
+
+			echo json_encode(['success' => true, 'data' => [
+				'total'              => (int)$sum['total'],
+				'delivered'          => (int)$sum['delivered'],
+				'returned'           => (int)$sum['returned'],
+				'active'             => (int)$sum['active'],
+				'confirmed'          => (int)$sum['confirmed'],
+				'first_date'         => $sum['first_date'],
+				'last_date'          => $sum['last_date'],
+				'last_delivery'      => $sum['last_delivery'],
+				'avg_hours'          => $sum['avg_hours'] === null ? null : round((float)$sum['avg_hours'], 1),
+				'oldest_active_days' => $oldestDays,
+				'parcels'            => $groupBy('cp.parcel', 'INNER JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel'),
+				'locations'          => $groupBy('l.location_desc', 'INNER JOIN cat_location l ON l.id_location = p.id_location'),
+				'names'              => array_slice($names, 0, 5),
+				'names_total'        => count($names),
+			]]);
+		} catch (Exception $e) {
+			error_log('phoneStats: '.$e->getMessage());
+			echo json_encode(['success' => false, 'message' => 'No se pudo consultar el historial.']);
+		}
+		exit;
 	break;
 
 	case 'deleteTemplateWaba':

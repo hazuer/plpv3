@@ -54,6 +54,17 @@ $(document).ready(function() {
     let indexes = table.rows({ search: 'applied', order: 'applied' }).indexes().toArray();
     let chatInterval = null; // 👉 Variable global para controlar el intervalo
 
+    // Sesión vencida: se detiene la recarga y al aceptar se recarga la página,
+    // que recupera la sesión si el token sigue vigente o manda al login
+    let sesionVencida = false;
+    $(document).ajaxError(function (event, xhr, settings) {
+        if (xhr.status !== 401 || !settings.url.includes(baseController) || sesionVencida) return;
+        sesionVencida = true;
+        if (chatInterval) clearInterval(chatInterval);
+        // Después del aviso de error propio de cada acción, para que este sea el que se vea
+        setTimeout(() => swal('Sesión vencida', 'Vuelve a entrar para continuar.', 'warning').then(() => window.location.reload()), 0);
+    });
+
 	//funcion para borrar campo de busqueda
 	let clearButton = $(`<span id="clear-search" style="cursor: pointer;">&nbsp;<i class="fa fa-eraser fa-lg" aria-hidden="true"></i></span>`);
 	clearButton.click(function() {
@@ -68,8 +79,37 @@ $(document).ready(function() {
         //console.log(tophone);
        }*/
 
+    // 👉 Cambia el chat activo. Lo escrito o adjuntado sin enviar era para la otra persona: se descarta
+    function activarChat(tophone) {
+        if (tophone !== currentPhone) {
+            $('#chat-input').val('');
+            limpiarImagen();
+            $('#attach-menu').hide();
+        }
+        currentPhone = tophone;
+        cargarInfo(); // si el panel está abierto, muestra a la nueva persona
+    }
+
+    function limpiarImagen() {
+        selectedImageFile = null;
+        $('#attach-image-file').val('');
+        $('#preview-image').attr('src', '');
+        $('#preview-container').hide();
+    }
+
+    // 👉 Al cambiar de chat: quita los mensajes del anterior mientras llegan los nuevos
+    function mostrarCargando(tophone) {
+        if (chatPainted.phone === tophone) return; // mismo chat: ya están en pantalla
+        chatPainted = { phone: null, bubbles: new Map() };
+        setChatUnseen(0);
+        $('#btn-chat-end').prop('hidden', true);
+        $('#chat-container').html('<p class="chat-status" role="status"><i class="fa fa-spinner fa-spin" aria-hidden="true"></i> Cargando mensajes…</p>');
+    }
+
     // 👉 Función que carga los mensajes
     function cargarMensajes(tophone, phoneWaba) {
+        if (tophone !== currentPhone) return; // p. ej. termina un envío cuando ya se abrió otro chat
+        mostrarCargando(tophone);
         //console.log('tophone',tophone);
         let id_location = idLocationSelected.val();
         // console.log(tophone, phoneWaba);
@@ -88,14 +128,17 @@ $(document).ready(function() {
                 // $('.swal-button-container').hide();
             },*/
             success: function(mensajes) {
-                let html = '';
+                // La respuesta puede llegar cuando ya se abrió otro chat
+                if (tophone !== currentPhone) return;
+
+                let burbujas = [];
                 if (mensajes.length > 0) {
                     mensajes.reverse().forEach(msg => {
                         //console.log(msg);
                         const myNumber = phoneWaba;
                         let tipo = (msg.sender_phone === myNumber) ? 'sent' : 'received';
 
-                        let who_sent = (msg.message_type === 'outgoing') ? `(${msg.who_sent === 'bot' ? '🤖' : msg.who_sent}) `: "";
+                        let who_sent = (msg.message_type === 'outgoing') ? `(${msg.who_sent === 'bot' ? '🤖' : escapeHtml(msg.who_sent)}) `: "";
                         let fechaHora = new Date(msg.datelog.replace(' ', 'T')).toLocaleString([], {
                             weekday: 'short',
                             day: '2-digit',
@@ -107,32 +150,89 @@ $(document).ready(function() {
                         // 👇 Aquí transformamos el texto en HTML (imagen, audio, doc o texto plano)
                         let content = renderMessageContent(msg.message_text);
 
-                        html += `<div class="chat-bubble ${tipo}">
+                        burbujas.push({
+                            key: String(msg.message_id || msg.id_log),
+                            received: tipo === 'received',
+                            html: `<div class="chat-bubble ${tipo}">
                                     ${content}
                                     <span class="time">${who_sent}${fechaHora}</span>
-                                </div>`;
+                                </div>`
+                        });
                     })
-                } else {
-                    html = "<p style='text-align:center;color:#777;'>No hay mensajes.</p>";
                 }
-
-                $('#chat-container').html(html);
-               /*setTimeout(() => {
-                    $('#chat-container').scrollTop($('#chat-container')[0].scrollHeight);
-                    $('#chat-input').focus();
-                }, 300);*/
+                pintarMensajes(tophone, burbujas);
             },
             error: function(xhr, status, error) {
                 console.error("Error al cargar mensajes:", error);
+                // Solo si el chat estaba abriendo; si ya tenía mensajes, se conservan
+                if (tophone === currentPhone && chatPainted.phone !== tophone) {
+                    $('#chat-container').html('<p class="chat-status" role="status">No se pudieron cargar los mensajes. Se intentará de nuevo en unos segundos.</p>');
+                }
             }
         });
     }
 
+    // 👉 Dibuja el chat. En las recargas automáticas solo agrega lo nuevo, para no mover la lectura.
+    let chatPainted = { phone: null, bubbles: new Map() };
+
+    function pintarMensajes(tophone, burbujas) {
+        const $chat = $('#chat-container');
+        const abreChat = chatPainted.phone !== tophone;
+
+        if (abreChat) {
+            chatPainted = { phone: tophone, bubbles: new Map() };
+            $chat.empty();
+            chatStick = true;
+            setChatUnseen(0);
+        }
+        if (burbujas.length === 0) {
+            if (chatPainted.bubbles.size === 0) {
+                $chat.html("<p style='text-align:center;color:#777;'>No hay mensajes.</p>");
+            }
+            return;
+        }
+        if (chatPainted.bubbles.size === 0) $chat.empty();
+
+        let recibidos = 0;
+        burbujas.forEach(b => {
+            const previa = chatPainted.bubbles.get(b.key);
+            if (previa && previa.html === b.html) return;
+
+            const $nodo = $(b.html);
+            if (previa) {
+                previa.$nodo.replaceWith($nodo);
+            } else {
+                $chat.children('.chat-preview').remove(); // la vista previa local ya llegó como mensaje
+                $chat.append($nodo);
+                if (b.received) recibidos++;
+            }
+            chatPainted.bubbles.set(b.key, { html: b.html, $nodo: $nodo });
+        });
+
+        if (chatStick) chatToEnd();
+        else if (recibidos > 0) setChatUnseen(chatUnseen + recibidos);
+        updateChatEndButton();
+    }
+
+    // Lo que escribe el cliente se muestra como texto, nunca como HTML
+    function escapeHtml(text) {
+        return String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Ruta de un archivo del chat lista para un atributo; null si no está en las carpetas de WhatsApp
+    function chatFileUrl(filePath) {
+        if (!/^(meta|uploads)\//.test(filePath) || filePath.split('/').includes('..')) return null;
+        return escapeHtml(filePath.split('/').map(encodeURIComponent).join('/'));
+    }
+
     function renderMessageContent(messageText) {
+        messageText = String(messageText ?? '');
+        const adjunto = messageText.match(/^\[(?:IMAGE|AUDIO|DOCUMENT) SAVED\]([\s\S]*)$/);
+        if (adjunto && chatFileUrl(adjunto[1].trim()) === null) return escapeHtml(messageText);
+
         // Detectar si contiene el tag de guardado
         if (messageText.startsWith("[IMAGE SAVED]")) {
-            let filePath = messageText.replace("[IMAGE SAVED]", "").trim();
-            //let fileName = filePath.split("/").pop();
+            let filePath = chatFileUrl(messageText.replace("[IMAGE SAVED]", "").trim());
             return `
                 <a href="${base_url}/${filePath}" target="_blank">
                     <img src="${base_url}/${filePath}" 
@@ -142,7 +242,7 @@ $(document).ready(function() {
         }
 
         if (messageText.startsWith("[AUDIO SAVED]")) {
-            let filePath = messageText.replace("[AUDIO SAVED]", "").trim();
+            let filePath = chatFileUrl(messageText.replace("[AUDIO SAVED]", "").trim());
             return `<audio controls style="max-width:250px;">
                         <source src="${base_url}/${filePath}" type="audio/ogg">
                         Tu navegador no soporta audio.
@@ -150,34 +250,80 @@ $(document).ready(function() {
         }
 
         if (messageText.startsWith("[DOCUMENT SAVED]")) {
-            let filePath = messageText.replace("[DOCUMENT SAVED]", "").trim();
-            let fileName = filePath.split("/").pop();
+            let rutaDoc = messageText.replace("[DOCUMENT SAVED]", "").trim();
+            let filePath = chatFileUrl(rutaDoc);
+            let fileName = escapeHtml(rutaDoc.split("/").pop().replace(/^\d{6,}_/, "")); // sin el id que antepone el webhook
             return `<a href="${base_url}/${filePath}" download="${fileName}" class="chat-doc">
                         📄 ${fileName}
                     </a>`;
         }
 
         if (messageText.startsWith("[REACTION]")) {
-            return `<span class="chat-reaction">${messageText}</span>`;
+            return `<span class="chat-reaction">${escapeHtml(messageText)}</span>`;
         }
 
         // Si no es multimedia, devolver como texto normal
-        return messageText;
+        return escapeHtml(messageText);
     }
 
 
     $('#modal-chat-w').on('shown.bs.modal', function () {
-        /*let chat = $('#chat-container');
-        chat.scrollTop(chat[0].scrollHeight);
-        $('#chat-input').focus();*/
         scrollTopChat();
     });
 
-function scrollTopChat() {
-    setTimeout(() => {
-        $('#chat-container').scrollTop($('#chat-container')[0].scrollHeight);
-    }, 500);
+// ---------- Posición del chat: ir a lo más reciente y avisar de mensajes nuevos ----------
+let chatStick  = true; // el usuario está viendo el final
+let chatUnseen = 0;    // mensajes que llegaron mientras leía más arriba
+
+function chatToEnd(smooth = false) {
+    const chat = document.getElementById('chat-container');
+    if (chat) chat.scrollTo({ top: chat.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
 }
+
+function scrollTopChat() {
+    chatStick = true;
+    chatToEnd();
+}
+
+function setChatUnseen(total) {
+    chatUnseen = total;
+    $('#chat-end-count').text(total > 99 ? '99+' : total).prop('hidden', total === 0);
+    $('#btn-chat-end').attr('aria-label', total > 0
+        ? `Ir a los mensajes más recientes, ${total} sin ver`
+        : 'Ir a los mensajes más recientes');
+}
+
+function updateChatEndButton() {
+    const chat = document.getElementById('chat-container');
+    if (!chat || chat.clientHeight === 0) return; // modal cerrado
+    chatStick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+    if (chatStick && chatUnseen > 0) setChatUnseen(0);
+    $('#btn-chat-end').prop('hidden', chatStick);
+}
+
+$('#chat-container').on('scroll', updateChatEndButton);
+
+// Las imágenes cargan después del texto y empujan el contenido: si estaba al final, se queda al final
+$('#chat-container').each(function () {
+    this.addEventListener('load', () => {
+        if (chatStick) chatToEnd();
+        else updateChatEndButton();
+    }, true);
+});
+
+// Al abrir o cerrar el panel el texto se reacomoda: si estaba al final, se queda al final
+if (window.ResizeObserver) {
+    $('#chat-container').each(function () {
+        new ResizeObserver(() => {
+            if (chatStick) chatToEnd();
+            updateChatEndButton();
+        }).observe(this);
+    });
+}
+
+$('#btn-chat-end').on('click', function () {
+    chatToEnd(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+});
 
 // Abrir modal de chat
 $(`#tbl-msj-whats tbody`).on('click', '#btn-read-w', function () {
@@ -185,7 +331,7 @@ $(`#tbl-msj-whats tbody`).on('click', '#btn-read-w', function () {
     let data = row.data();
 
     currentRowIndex = indexes.indexOf(row.index());
-    currentPhone = data.sender_phone; // ✅ AQUÍ
+    activarChat(data.sender_phone); // ✅ AQUÍ
     // $("#tophone").val(currentPhone);
     let phoneWaba = $("#phone_waba").val();
     cargarMensajes(currentPhone, phoneWaba);
@@ -205,7 +351,7 @@ $('#btn-prev-chat').on('click', function () {
         currentRowIndex--;
         let rowIndex = rows.indexes()[currentRowIndex];
         let data = table.row(rowIndex).data();
-        currentPhone = data.sender_phone;
+        activarChat(data.sender_phone);
         //$("#tophone").val(currentPhone);
 
         cargarMensajes(currentPhone, $("#phone_waba").val());
@@ -221,7 +367,7 @@ $('#btn-next-chat').on('click', function () {
         currentRowIndex++;
         let rowIndex = rows.indexes()[currentRowIndex];
         let data = table.row(rowIndex).data();
-        currentPhone = data.sender_phone;
+        activarChat(data.sender_phone);
         // $("#tophone").val(currentPhone);
         cargarMensajes(currentPhone, $("#phone_waba").val());
         // loadInfoTracking(currentPhone);
@@ -247,8 +393,11 @@ $('#btn-send').on('click', function() {
 
 function sendWhats(){
     if(selectedImageFile){
+        // El destinatario se fija al presionar Enviar, aunque se cambie de chat durante la subida
+        const destino = currentPhone;
+        const imagen  = selectedImageFile;
         let formData = new FormData();
-        formData.append('image', selectedImageFile);
+        formData.append('image', imagen);
         formData.append('option', 'uploadImage');
         $.ajax({
             url: `${base_url}/${baseController}`,
@@ -278,7 +427,7 @@ function sendWhats(){
                                     option: 'sendImageMeta',
                                     phoneNumberId: $("#phone_number_id").val(),
                                     tokenWaba: $("#tokenWaba").val(),
-                                    toPhone: currentPhone,
+                                    toPhone: destino,
                                     mediaId: metaResponse.id
                                 },
                                 success: function(sendResponse){
@@ -301,7 +450,7 @@ function sendWhats(){
                                                 phoneWaba: $("#phone_waba").val(),
                                                 messageId: wamid,
                                                 imagePath: response.file,
-                                                toPhone: currentPhone,
+                                                toPhone: destino,
                                                 sendResponse: JSON.stringify(sendResponse)
                                             },
                                             success: function(saveResponse){
@@ -326,9 +475,9 @@ function sendWhats(){
                         console.error(err);
                     }
                 });
-                if(response.success){
+                if(response.success && destino === currentPhone){
                     let html = `
-                        <div class="chat-bubble sent">
+                        <div class="chat-bubble sent chat-preview">
                             <a href="${base_url}/${response.file}" target="_blank">
                                 <img src="${base_url}/${response.file}"
                                     class="chat-media"
@@ -339,10 +488,7 @@ function sendWhats(){
                     `;
                     $('#chat-container').append(html);
                     // limpiar selección actual
-                    selectedImageFile = null;
-                    $('#attach-image-file').val('');
-                    $('#preview-image').attr('src', '');
-                    $('#preview-container').hide();
+                    if (selectedImageFile === imagen) limpiarImagen();
                     scrollTopChat();
                 }
             },
@@ -375,7 +521,9 @@ function sendWhats(){
             },
             success: function(response) {
                 // console.log(response);
+                if (tophone !== currentPhone) return; // ya se abrió otro chat: no tocar lo que se escribe ahí
                 $("#chat-input").val('');
+                chatStick = true;
                 cargarMensajes(tophone, phoneWaba);
             },
             error: function(xhr, status, error) {
@@ -922,52 +1070,128 @@ document.addEventListener("drop", function(e) {
         $('#chPhone').val('');
     });
 
-    $('#info-guias').on('click', function() {
-        let tophone = currentPhone;
-        $.ajax({
-            url: baseController,
-            method: "POST",
-            data: {
-                tophone: tophone,
-                option:'infoGuias'
-            },
-            dataType: 'json',
-            beforeSend : function() {
-					showSwal('Revisando guías','Espere por favor...');
-					$('.swal-button-container').hide();
-			},
-            success: function(response) {
-                //console.log(response);
-                swal.close();
-                if (response.success) {
-                    let html = '';
-                    response.data.forEach(function(item) {
-                    html += `
-                        <div style="margin-bottom:8px; font-size:13px">
-                            <b>${item.location_desc}:${item.parcel}</b> — ${item.status_desc}<br>
-                            ${item.folio} | ${item.tracking}
-                        </div>`;
-                    });
-                    swal({
-                        title: "Guías encontradas",
-                        content: {
-                            element: "div",
-                            attributes: {
-                                innerHTML: html
-                            }
-                        },
-                        icon: "success"
-                    });
+    // ---------- Panel con las guías activas y el historial del número ----------
+    const infoAngosto = window.matchMedia('(max-width: 767px)'); // en celular el panel cubre el chat
+    let infoPhone = null; // número que se está mostrando en el panel
 
-                } else {
-                    swal("Sin datos", "No se encontraron guías para este número", "warning");
-                }
-            },
-            error: function(xhr) {
-                swal("Error", "Error al actualizar lectura.", "error");
-            }
-        });
+    const infoAbierto = () => $('#chat-layout').hasClass('info-open');
+
+    function abrirInfo(abrir) {
+        $('#chat-layout').toggleClass('info-open', abrir);
+        $('#modal-chat-w .modal-dialog').toggleClass('chat-wide', abrir);
+        $('#btn-info').attr('aria-expanded', String(abrir));
+        if (abrir) {
+            infoPhone = null; // al abrir siempre se consulta de nuevo
+            cargarInfo();
+        }
+    }
+
+    function recordarInfo(abierto) {
+        try { localStorage.setItem('chat_info', abierto ? '1' : '0'); } catch (e) {}
+    }
+
+    $('#btn-info').on('click', function () {
+        abrirInfo(!infoAbierto());
+        if (!infoAngosto.matches) recordarInfo(infoAbierto());
+        if (infoAbierto() && infoAngosto.matches) $('#btn-close-info').focus();
     });
+
+    $('#btn-close-info').on('click', function () {
+        abrirInfo(false);
+        if (!infoAngosto.matches) recordarInfo(false);
+        $('#btn-info').focus();
+    });
+
+    // En computadora se abre solo si la última vez se dejó abierto
+    $('#modal-chat-w').on('show.bs.modal', function (event) {
+        if (event.target !== this) return;
+        let recordado = false;
+        try { recordado = localStorage.getItem('chat_info') === '1'; } catch (e) {}
+        abrirInfo(recordado && !infoAngosto.matches);
+    });
+
+    function cargarInfo() {
+        const tophone = currentPhone;
+        if (!infoAbierto() || !tophone || infoPhone === tophone) return;
+        infoPhone = tophone;
+
+        const $guias     = $('<section>').append('<p class="chat-info-note">Consultando guías…</p>');
+        const $historial = $('<section>').append('<p class="chat-info-note">Consultando historial…</p>');
+        $('#chat-info-body').empty().append($guias, $historial);
+        $('.chat-info-inner').scrollTop(0);
+
+        // Cada consulta escribe en su propia sección: si se cambió de chat, esas secciones ya no están en pantalla
+        const consultar = (option, $seccion, pintar) => $.ajax({
+            url: baseController,
+            method: 'POST',
+            data: { tophone: tophone, option: option },
+            dataType: 'json'
+        }).done(response => $seccion.empty().append(pintar(response)))
+          .fail(() => {
+              $seccion.empty().append($('<p class="chat-info-note">').text('No se pudo consultar. Cierra y abre el panel para intentar de nuevo.'));
+          });
+
+        consultar('infoGuias', $guias, r => renderGuias(r.success ? r.data : []));
+        consultar('phoneStats', $historial, r => {
+            if (!r.success) return $('<p class="chat-info-note">').text(r.message || 'No se pudo consultar el historial.');
+            if (!r.data) return $('<p class="chat-info-note">').text('Este número no tiene paquetes registrados.');
+            return [$('<h4>').text('Historial'), renderPhoneStats(r.data)];
+        });
+    }
+
+    function renderGuias(guias) {
+        const $titulo = $('<h4>').text(`Guías activas (${guias.length})`);
+        if (guias.length === 0) {
+            return [$titulo, $('<p class="chat-info-note">').text('No tiene guías pendientes.')];
+        }
+        const $lista = $('<ul class="chat-guides">');
+        guias.forEach(g => {
+            $('<li>').append(
+                $('<strong>').text(g.tracking),
+                $('<span class="chat-guide-status">').text(g.status_desc),
+                $('<span>').text(`Folio ${g.folio} · ${g.parcel} · ${g.location_desc}`)
+            ).appendTo($lista);
+        });
+        return [$titulo, $lista];
+    }
+
+    function renderPhoneStats(d) {
+        const num   = n => Number(n).toLocaleString('es-MX');
+        const fecha = f => f ? new Date(f.replace(' ', 'T')).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+        const pct   = (n, total) => total > 0 ? `${Math.round(n * 100 / total)}%` : '—';
+        const dias  = n => n === 0 ? 'hoy' : `${num(n)} ${n === 1 ? 'día' : 'días'}`;
+        const espera = h => h < 1 ? 'Menos de 1 hora' : h < 48 ? `${num(Math.round(h))} ${Math.round(h) === 1 ? 'hora' : 'horas'}` : `${num(Math.round(h / 24))} días`;
+
+        // Todo se arma con .text(): los nombres vienen de la base de datos
+        const $box = $('<div class="phone-stats">');
+
+        const $cards = $('<div class="ps-cards">').appendTo($box);
+        [
+            ['Total', d.total, 'desde ' + fecha(d.first_date), ''],
+            ['Entregados', d.delivered, pct(d.delivered, d.total) + ' del total', 'ps-ok'],
+            ['Devueltos', d.returned, pct(d.returned, d.total) + ' del total', 'ps-bad'],
+            ['En proceso', d.active, d.active > 0 ? 'más antiguo: ' + dias(d.oldest_active_days) : 'sin pendientes', 'ps-active']
+        ].forEach(([label, value, note, cls]) => {
+            $('<div class="ps-card">').addClass(cls).append(
+                $('<span class="ps-label">').text(label),
+                $('<strong>').text(num(value)),
+                $('<span class="ps-note">').text(note)
+            ).appendTo($cards);
+        });
+
+        const $list = $('<dl class="ps-list">').appendTo($box);
+        const fila = (label, value) => $list.append($('<dt>').text(label), $('<dd>').text(value));
+        fila('Confirmados', `${num(d.confirmed)} (${pct(d.confirmed, d.total)})`);
+        fila('Entrega promedio', d.avg_hours === null ? '—' : espera(d.avg_hours));
+        fila('Último recibido', fecha(d.last_date));
+        fila('Última entrega', fecha(d.last_delivery));
+        fila('Paqueterías', d.parcels.map(p => `${p.name}: ${num(p.total)}`).join(' · '));
+        fila('Sucursales', d.locations.map(l => `${l.name}: ${num(l.total)}`).join(' · '));
+        fila(d.names_total > 1 ? `Nombres (${num(d.names_total)})` : 'Nombre',
+            d.names.map(n => `${n.name} (${num(n.total)})`).join(', ') + (d.names_total > d.names.length ? '…' : ''));
+
+        return $box[0];
+    }
 
     $('#tbl-list-templates').on('click', '.btn-delete-template', function () {
         let id   = $(this).data('id');
@@ -1042,16 +1266,12 @@ document.addEventListener("drop", function(e) {
         selectedImageFile = file;
         const reader = new FileReader();
         reader.onload = function(e) {
+            if (selectedImageFile !== file) return; // se quitó o se cambió de chat
             $('#preview-image').attr('src', e.target.result);
             $('#preview-container').show();
         };
         reader.readAsDataURL(file);
     });
 
-    $('#remove-preview').on('click', function () {
-        selectedImageFile = null;
-        $('#attach-image-file').val('');
-        $('#preview-image').attr('src', '');
-        $('#preview-container').hide();
-    });
+    $('#remove-preview').on('click', limpiarImagen);
 });

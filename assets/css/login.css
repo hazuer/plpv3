@@ -1,0 +1,342 @@
+/* Login. Colores tomados del logo: verde pino, azul noche y rojo del avión. */
+:root {
+    --pine: #07703a;
+    --pine-dark: #05572d;
+    --night: #1b2333;
+    --muted: #3f4959;
+    --line: #8590a0;
+    --danger: #9a1a13;
+    --paper: #f7f8f7;
+    --card-w: 25rem;
+    --logo: 8.5rem;
+    --ease: cubic-bezier(.22, .8, .3, 1);
+}
+
+@property --sweep {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 290deg;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--night);
+    color: var(--night);
+    font: 1rem/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* ---------- Fondo de fotos ---------- */
+.stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--night);
+}
+.stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgb(27 35 51 / .28);
+}
+/* Celular y pantallas verticales: las fotos se apilan y rotan a pantalla completa */
+.stage-col {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--pos-m);
+    opacity: 0;
+    transition: opacity 1.6s ease-in-out;
+}
+.stage img.on { opacity: 1; }
+
+/* Escritorio: dos franjas a los lados de la tarjeta y una detrás, así las fotos verticales lucen completas */
+@media (min-width: 900px) and (orientation: landscape) {
+    .stage {
+        display: grid;
+        grid-template-columns: 1fr calc(var(--card-w) - 2rem) 1fr;
+    }
+    .stage-col { position: relative; inset: auto; }
+    .stage img { object-position: var(--pos); }
+    .stage-middle::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: rgb(27 35 51 / .45);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .stage img.zoom-in  { animation: zoom-in 11s linear both; }
+    .stage img.zoom-out { animation: zoom-out 11s linear both; }
+    .stage img.pan-left { animation: pan-left 11s linear both; }
+    .stage img.pan-up   { animation: pan-up 11s linear both; }
+    .paused .stage img   { animation-play-state: paused; }
+}
+@keyframes zoom-in  { from { transform: scale(1); }    to { transform: scale(1.12); } }
+@keyframes zoom-out { from { transform: scale(1.14); } to { transform: scale(1.01); } }
+@keyframes pan-left { from { transform: scale(1.1) translateX(3%); } to { transform: scale(1.1) translateX(-3%); } }
+@keyframes pan-up   { from { transform: scale(1.1) translateY(3%); } to { transform: scale(1.1) translateY(-3%); } }
+
+/* ---------- Tarjeta ---------- */
+.login {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.card {
+    position: relative;
+    width: min(100%, var(--card-w));
+    padding: 1.75rem 2.25rem 2.25rem;
+}
+/* El fondo va aparte para poder aparecer sin arrastrar al logo */
+.card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: rgb(255 255 255 / .79);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 20px 50px rgb(13 18 28 / .35);
+}
+.card-body { position: relative; }
+
+h1 {
+    margin: .75rem 0 0;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    text-align: center;
+    text-wrap: balance;
+}
+.lead {
+    margin: .375rem 0 1.5rem;
+    color: var(--muted);
+    font-size: .9375rem;
+    text-align: center;
+    text-wrap: balance;
+}
+
+/* ---------- Logo en tres capas de la misma imagen: aro, pinos y avión ---------- */
+.logo {
+    position: relative;
+    width: var(--logo);
+    aspect-ratio: 1;
+    margin: 0 auto;
+}
+.logo span {
+    position: absolute;
+    inset: 0;
+    background: url(../../images/logo/logo_icon.webp) center / contain no-repeat;
+}
+.logo-ring {
+    -webkit-mask: radial-gradient(circle closest-side, transparent 84%, #000 84.5%);
+    mask: radial-gradient(circle closest-side, transparent 84%, #000 84.5%);
+    clip-path: polygon(0 0, 38% 0, 38% 23.5%, 64.6% 23.5%, 64.6% 0, 100% 0, 100% 100%, 0 100%);
+}
+.logo-trees {
+    -webkit-mask: radial-gradient(circle closest-side, #000 93%, transparent 93.5%);
+    mask: radial-gradient(circle closest-side, #000 93%, transparent 93.5%);
+    clip-path: inset(23.4% 0 0 0);
+}
+.logo-plane { clip-path: polygon(38% 0, 64.6% 0, 64.6% 23.4%, 38% 23.4%); }
+
+/* ---------- Formulario ---------- */
+.field { margin-bottom: 1.125rem; }
+label {
+    display: block;
+    margin-bottom: .375rem;
+    font-size: .875rem;
+    font-weight: 600;
+}
+.control { position: relative; }
+.control svg, .pause svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.control > svg {
+    position: absolute;
+    left: .875rem;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--muted);
+    pointer-events: none;
+}
+input {
+    display: block;
+    width: 100%;
+    height: 3rem;
+    padding: 0 1rem 0 2.75rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--night);
+    font: inherit; /* 16px: evita el zoom automático de iOS */
+    transition: border-color .15s, box-shadow .15s;
+}
+#password { padding-right: 3.25rem; }
+#password::-ms-reveal { display: none; }
+input:focus {
+    outline: 2px solid transparent;
+    border-color: var(--pine);
+    box-shadow: 0 0 0 3px rgb(7 112 58 / .22);
+}
+.control:focus-within > svg { color: var(--pine); }
+input[aria-invalid="true"] { border-color: var(--danger); }
+input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px rgb(179 38 30 / .2); }
+
+.reveal {
+    position: absolute;
+    right: .125rem;
+    top: .125rem;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+}
+.reveal:hover { color: var(--night); }
+.reveal[aria-pressed="true"] .slash { display: none; }
+
+.field-error, .form-error { color: var(--danger); font-size: .875rem; }
+.field-error { margin: .375rem 0 0; }
+.form-error { margin: 0 0 1rem; }
+.form-error:empty { display: none; }
+
+.submit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .625rem;
+    width: 100%;
+    min-height: 3rem;
+    margin-top: 1.5rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--pine);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color .15s;
+}
+.submit:hover { background: var(--pine-dark); }
+.submit:active { transform: translateY(1px); }
+.submit[aria-disabled="true"] { background: var(--pine-dark); cursor: progress; }
+.spinner {
+    display: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 2px solid rgb(255 255 255 / .4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+}
+.submit[aria-disabled="true"] .spinner { display: block; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+button:focus-visible { outline: 3px solid var(--night); outline-offset: 2px; }
+
+.pause {
+    position: fixed;
+    right: max(.75rem, env(safe-area-inset-right));
+    bottom: max(.75rem, env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(27 35 51 / .6);
+    color: #fff;
+    cursor: pointer;
+}
+.pause:hover { background: rgb(27 35 51 / .85); }
+.pause:focus-visible { outline-color: #fff; }
+.pause .i-play { display: none; fill: currentColor; }
+.paused .pause .i-play { display: inline; }
+.paused .pause .i-pause { display: none; }
+
+.noscript {
+    position: fixed;
+    inset: 0 0 auto;
+    margin: 0;
+    padding: .75rem 1rem;
+    background: #fff;
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    :root { --logo: 7rem; }
+    .card { padding: 1.25rem 1.25rem 1.5rem; }
+}
+/* Celular acostado o ventana muy baja */
+@media (max-height: 620px) {
+    :root { --logo: 4.75rem; }
+    .card { padding-block: 1rem 1.25rem; }
+    h1 { margin-top: .375rem; font-size: 1.25rem; }
+    .lead { margin-bottom: .875rem; }
+    .field { margin-bottom: .75rem; }
+    .submit { margin-top: 1rem; }
+}
+
+/* ---------- Presentación (unos 2.6 s): el avión traza el aro, crecen los pinos y se abre el fondo ---------- */
+.curtain { display: none; }
+
+.intro .curtain {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: var(--paper);
+    animation: curtain .8s 1.75s ease-in-out both;
+}
+.intro .logo { animation: logo-settle .85s 1.7s var(--ease) both; }
+.intro .logo-ring {
+    -webkit-mask: conic-gradient(from 38deg, #000 var(--sweep), transparent 0), radial-gradient(circle closest-side, transparent 84%, #000 84.5%);
+    -webkit-mask-composite: source-in;
+    mask: conic-gradient(from 38deg, #000 var(--sweep), transparent 0) intersect, radial-gradient(circle closest-side, transparent 84%, #000 84.5%);
+    animation: ring 1.35s .1s cubic-bezier(.45, .05, .3, 1) both;
+}
+.intro .logo-plane { animation: plane 1.35s .1s cubic-bezier(.45, .05, .3, 1) both; }
+.intro .logo-trees { animation: trees .95s .5s cubic-bezier(.45, .05, .3, 1) both; }
+.intro .card::before { animation: card-in .6s 1.95s var(--ease) both; }
+.intro .card-body { animation: body-in .6s 2.05s var(--ease) both; }
+.intro .pause { animation: fade-in .4s 2.2s both; }
+
+@keyframes ring  { from { --sweep: 0deg; } to { --sweep: 330deg; } }
+@keyframes plane { from { transform: rotate(-330deg); } to { transform: none; } }
+@keyframes trees { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(23.4% 0 0 0); } }
+@keyframes logo-settle { from { transform: translateY(var(--intro-y, 9rem)) scale(1.5); } to { transform: none; } }
+@keyframes curtain { from { opacity: 1; } to { opacity: 0; } }
+@keyframes card-in { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+@keyframes body-in { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

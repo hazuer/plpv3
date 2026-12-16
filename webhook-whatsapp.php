@@ -29,6 +29,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Capturar el JSON crudo
     $input = file_get_contents('php://input');
 
+    // Solo se aceptan avisos firmados por Meta
+    if (!webhookFirmaValida($input, $_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? '')) {
+        error_log('webhook-whatsapp: aviso rechazado, firma no válida');
+        http_response_code(403);
+        echo "Invalid signature";
+        exit;
+    }
+
     // Log para depuración
     #file_put_contents(date('Y-m-d').'general', "[" . date('Y-m-d H:i:s') . "] " . $input . PHP_EOL, FILE_APPEND);
 
@@ -48,10 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $status = $data['entry'][0]['changes'][0]['value']['statuses'][0];
 
-        $message_id  = $status['id'] ?? '';
-        $status_name = $status['status'] ?? '';
-        $recipient   = $status['recipient_id'] ?? '';
-        $timestamp   = isset($status['timestamp']) ? date('Y-m-d H:i:s', $status['timestamp']) : date('Y-m-d H:i:s');
+        $message_id  = webhookId($status['id'] ?? '');
+        $status_name = webhookToken($status['status'] ?? '');
+        $recipient   = webhookDigits($status['recipient_id'] ?? '');
+        $timestamp   = isset($status['timestamp']) ? date('Y-m-d H:i:s', (int)$status['timestamp']) : date('Y-m-d H:i:s');
 
         if (!empty($message_id) && !empty($status_name)) {
             $sql = "INSERT INTO waba_status (datelog, message_id, status_name, recipient_phone, raw_json)
@@ -59,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $db->sqlPure($sql, false);
             } catch (Exception $e) {
-                file_put_contents('webhook_log_estatus_error.txt', "DB ERROR STATUS: " . $e->getMessage() . PHP_EOL, FILE_APPEND);
+                error_log('webhook-whatsapp: error al guardar estatus: ' . $e->getMessage());
             }
 
             // Cambio de estatus
@@ -121,25 +129,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo "EVENT_RECEIVED";
         logger("============== S T A R T ==============");
         // Recuperar metadata de WABA
-        $wabaPhone      = $data['entry'][0]['changes'][0]['value']['metadata']['display_phone_number'] ?? '';
-        $phoneNumberId  = $data['entry'][0]['changes'][0]['value']['metadata']['phone_number_id'] ?? '';
+        $wabaPhone      = webhookDigits($data['entry'][0]['changes'][0]['value']['metadata']['display_phone_number'] ?? '');
+        $phoneNumberId  = webhookDigits($data['entry'][0]['changes'][0]['value']['metadata']['phone_number_id'] ?? '');
 
         $sqlLocationInfo = "SELECT * FROM cat_location WHERE phone_waba = '".$wabaPhone."'";
         $infoLocation    = $db->select($sqlLocationInfo);
-        $token           = $infoLocation[0]['token'];
-        $enableBot       = $infoLocation[0]['enable_bot'];
         if (empty($infoLocation)) {
             logger("ERROR: cat_location no encontrado para: ".$wabaPhone);
             exit;
         }
+        $token           = $infoLocation[0]['token'];
+        $enableBot       = $infoLocation[0]['enable_bot'];
         logger("infoLocation: ".json_encode($infoLocation));
 
         $message     = $data['entry'][0]['changes'][0]['value']['messages'][0];
         // Extraer datos básicos
-        $from        = $message['from'] ?? '';
-        $message_id  = $message['id']   ?? '';
-        $type        = $message['type'] ?? '';
+        $from        = webhookDigits($message['from'] ?? '');
+        $message_id  = webhookId($message['id'] ?? '');
+        $type        = webhookToken($message['type'] ?? '');
         $raw_json    = $input;
+        if ($from === '' || $message_id === '') {
+            error_log('webhook-whatsapp: mensaje sin remitente o sin id');
+            exit;
+        }
         logger("from: ".$from);
 
         // Determinar el contenido según tipo de mensaje
@@ -154,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
                 case 'image':
-                    $media_id = $message['image']['id'];
+                    $media_id = webhookDigits($message['image']['id'] ?? '');
                     $mime_type = $message['image']['mime_type'] ?? 'image/jpeg';
                     
                     // Determinar extensión según mime_type
@@ -187,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
 
             case 'audio':
-                $media_id = $message['audio']['id'];
+                $media_id = webhookDigits($message['audio']['id'] ?? '');
                 $mediaInfo = getMediaUrl($media_id, $token);
                 if (isset($mediaInfo['url'])) {
                     $savePath = "meta/audio/".$media_id.".ogg";
@@ -198,8 +210,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
             case 'document':
-                $media_id = $message['document']['id'];
-                $filename = $message['document']['filename'] ?? ($media_id.".pdf");
+                $media_id = webhookDigits($message['document']['id'] ?? '');
+                $filename = webhookDocumentName($media_id, $message['document']['filename'] ?? '');
                 $mediaInfo = getMediaUrl($media_id, $token);
                 if (isset($mediaInfo['url'])) {
                     $savePath = "meta/document/".$filename;
@@ -224,8 +236,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'interactive':
                     $interactive = $message['interactive'];
                     if ($interactive['type'] === "button_reply") {
-                        $buttonId = $interactive['button_reply']['id'];
-                        $buttonTitle = $interactive['button_reply']['title'];
+                        $buttonId = webhookToken($interactive['button_reply']['id'] ?? '');
+                        $buttonTitle = $interactive['button_reply']['title'] ?? '';
                         $body = "👉 ".$buttonTitle;
                         insertCallbackMessage($db, $from, $message_id, $body, $raw_json);
                         logButtonClick($from, $buttonId);
@@ -526,6 +538,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 //----------------------------------------------- FUNCTIONS ----------------------------------//
+
+// Todo lo que llega en el aviso es externo: estos datos se limpian antes de usarse en SQL, URLs o rutas.
+function webhookDigits($value) {
+    return is_scalar($value) ? substr(preg_replace('/\D/', '', (string)$value), 0, 20) : '';
+}
+
+function webhookToken($value) {
+    return is_scalar($value) ? substr(preg_replace('/[^A-Za-z0-9_]/', '', (string)$value), 0, 60) : '';
+}
+
+// Identificador de mensaje de Meta (wamid.…, base64)
+function webhookId($value) {
+    return is_scalar($value) ? substr(preg_replace('/[^A-Za-z0-9+\/=._:-]/', '', (string)$value), 0, 255) : '';
+}
+
+/**
+ * Nombre seguro para un documento del cliente: {id}_{nombre}.{ext}
+ * El id evita que dos clientes con "INE.pdf" se pisen el archivo. Las extensiones
+ * que no están en la lista (php, html, svg...) se guardan como .bin.
+ */
+function webhookDocumentName($media_id, $original) {
+    $original = is_string($original) ? basename(str_replace('\\', '/', $original)) : '';
+    $ext      = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+    $allowed  = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx', 'txt', 'jpg', 'jpeg', 'png', 'webp'];
+    if ($original === '') {
+        $ext = 'pdf';
+    } elseif (!in_array($ext, $allowed, true)) {
+        $ext = 'bin';
+    }
+    $name = preg_replace('/[^\p{L}\p{N}_-]+/u', '_', pathinfo($original, PATHINFO_FILENAME));
+    $name = trim(mb_substr((string)$name, 0, 60, 'UTF-8'), '_');
+    return $media_id . '_' . ($name === '' ? 'documento' : $name) . '.' . $ext;
+}
+
+/**
+ * Comprueba la firma X-Hub-Signature-256 con la clave secreta de la app de Meta.
+ * En includes/configuration.php:
+ *   define('META_APP_SECRET', 'clave');            // una app
+ *   define('META_APP_SECRET', ['clave1','clave2']); // si las sucursales usan apps distintas
+ * Mientras no esté definida se aceptan los avisos sin comprobar, para no detener el bot.
+ */
+function webhookFirmaValida($input, $header) {
+    $secrets = defined('META_APP_SECRET') ? array_filter((array)META_APP_SECRET) : [];
+    if (empty($secrets)) {
+        return true;
+    }
+    foreach ($secrets as $secret) {
+        if (hash_equals('sha256=' . hash_hmac('sha256', $input, $secret), (string)$header)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function enableDisableBot($from, $status) {
     global $db;
     $sqlCheck = "SELECT phone FROM waba_user_buttons WHERE phone = '$from' LIMIT 1";
@@ -1030,11 +1096,7 @@ function normalizeText($text) {
 
 function insertCallbackMessage($db, $from, $message_id, $body, $raw_json) {
     if (empty($from) || empty($message_id)) {
-        file_put_contents(
-            'webhook_message_else.txt', 
-            "Datos incompletos: from=$from, msg_id=$message_id, body=$body\n".print_r($raw_json, true).PHP_EOL, 
-            FILE_APPEND
-        );
+        error_log("webhook-whatsapp: datos incompletos, from=$from, msg_id=$message_id");
         return;
     }
     $date = date("Y-m-d H:i:s");
@@ -1046,11 +1108,7 @@ function insertCallbackMessage($db, $from, $message_id, $body, $raw_json) {
     try {
         $db->sqlPure($sql, false);
     } catch (Exception $e) {
-        file_put_contents(
-            'webhook_message_error.txt',
-            "DB ERROR: ".$e->getMessage().PHP_EOL,
-            FILE_APPEND
-        );
+        error_log('webhook-whatsapp: error al guardar mensaje: ' . $e->getMessage());
     }
 }
 

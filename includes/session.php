@@ -154,7 +154,8 @@ foreach ($chats as $chat) {
                      LIMIT 1";
 
     $rstCheck = $db->select($sqlGetContac);
-    $contact_name = $rstCheck[0]['contact_name'] ?? '';
+    $contact_name = htmlspecialchars($rstCheck[0]['contact_name'] ?? '', ENT_QUOTES, 'UTF-8');
+    $chat['sender_phone'] = htmlspecialchars($chat['sender_phone'], ENT_QUOTES, 'UTF-8');
     $locId = $rstCheck[0]['id_location'] ?? 0;
 
     // Solo agregar si pertenece a la ubicación seleccionada
