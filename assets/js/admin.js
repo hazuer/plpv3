@@ -470,6 +470,128 @@ $(document).ready(function () {
 		});
 	});
 
+	// ---------- Recordatorios J&T (envío manual de la ubicación de la sesión) ----------
+	const $rem = $('#tab-reminders');
+	const REM_STATUS = {
+		pending:   ['secondary', 'Por enviar'],
+		sending:   ['info', 'Enviando…'],
+		accepted:  ['primary', 'Mensaje enviado'],
+		sent:      ['primary', 'Mensaje enviado'],
+		delivered: ['success', 'Mensaje recibido'],
+		read:      ['success', 'Mensaje leído'],
+		failed:    ['danger', 'Mensaje no recibido'],
+		omitido:   ['secondary', 'Omitido'],
+		error:     ['danger', 'Error']
+	};
+	let remPending = [];
+	let remDone = [];      // procesados desde que se abrió la página, para mostrar su resultado
+	let remSending = false;
+	let remStop = false;
+
+	function remPost(data) {
+		const fd = new FormData();
+		$.each({ ...data, id_location: $rem.data('location') }, (k, v) => fd.append(k, v));
+		return $.ajax({ url: `${base_url}/controllers/recordatorioController.php`, type: 'POST', data: fd, cache: false, contentType: false, processData: false })
+			.then(null, function (xhr) {
+				const r = xhr.responseJSON || {};
+				if (r.expired) { window.location.href = `${base_url}/login.php`; }
+				return $.Deferred().resolve({ success: 'false', message: r.message || 'No hubo respuesta del servidor.' });
+			});
+	}
+
+	function remBadge(status, detail) {
+		const [color, label] = REM_STATUS[status] || REM_STATUS.accepted;
+		return `<span class="badge badge-${color}" style="font-size:12px;">${label}</span>${detail ? `<br><small>${esc(detail)}</small>` : ''}`;
+	}
+
+	function remRow(p, status, detail) {
+		return $('<tr>').append($('<td>').text(p.phone), $('<td>').text(p.contact_name || ''), $('<td>').text(p.guias), $('<td>').html(remBadge(status, detail)));
+	}
+
+	function loadReminders() {
+		if (remSending) return;
+		$('#btn-send-reminders').prop('disabled', true);
+		return remPost({ option: 'list' }).then(function (r) {
+			const $body = $('#tbl-reminders tbody').empty();
+			if (r.success !== 'true') { remPending = []; $('#reminders-summary').text(r.message); return; }
+			const d = r.data;
+			remPending = d.pendientes;
+
+			// Lo enviado desde esta página se queda en la tabla con el estatus que reporta WhatsApp
+			remDone.forEach((p) => {
+				const e = p.status === 'omitido' || p.status === 'error' ? null : d.enviados.find((x) => x.phone === p.phone);
+				if (e) { p.status = e.status; p.detail = e.error; }
+			});
+			remPending.forEach((p) => {
+				const before = remDone.find((x) => x.phone === p.phone); // falló y sigue pendiente
+				p.$row = remRow(p, 'pending', before ? `Intento anterior: ${before.detail || 'no se envió'}` : '').appendTo($body);
+			});
+			const done = remDone.filter((p) => !remPending.some((x) => x.phone === p.phone));
+			done.forEach((p) => remRow(p, p.status, p.detail).appendTo($body));
+			if (!$body.children().length) $body.append('<tr><td colspan="4" class="text-center text-muted">No hay recordatorios por enviar.</td></tr>');
+
+			const n = (s) => done.filter((p) => s.includes(p.status)).length;
+			$('#reminders-summary').html(`<b>Por enviar: ${remPending.length}</b>`
+				+ (done.length ? ` · Enviados: ${n(['accepted', 'sent', 'delivered', 'read'])} (recibidos ${n(['delivered', 'read'])})` : ''));
+			$('#reminders-notice').text(d.impedimento || d.aviso).toggle(!!(d.impedimento || d.aviso));
+			$('#btn-send-reminders').prop('disabled', !!d.impedimento || !remPending.length).data('aviso', d.aviso).data('name', d.location);
+		});
+	}
+
+	async function sendReminders() {
+		const list = remPending.slice();
+		const total = { enviado: 0, omitido: 0, error: 0 };
+		let abort = '';
+		remSending = true;
+		remStop = false;
+		$('#btn-send-reminders, #btn-reload-reminders').prop('disabled', true);
+		$('#btn-stop-reminders').prop('disabled', false).show();
+		$('#reminders-progress').show().children().css('width', 0);
+
+		for (let i = 0; i < list.length && !remStop; i++) {
+			const p = list[i];
+			const $result = p.$row.children().eq(3).html(remBadge('sending'));
+			$('#reminders-summary').text(`Enviando ${i + 1} de ${list.length}… No cierres esta página.`);
+			const r = await remPost({ option: 'send', phone: p.phone });
+			const result = r.success === 'true' ? r.result : 'error';
+			total[result]++;
+			p.status = result === 'enviado' ? 'accepted' : result;
+			p.detail = r.message;
+			remDone = remDone.filter((x) => x.phone !== p.phone).concat(p);
+			$result.html(remBadge(p.status, p.detail));
+			$('#reminders-progress').children().css('width', `${Math.round((i + 1) * 100 / list.length)}%`);
+			if (r.success !== 'true') { abort = r.message; break; } // sesión, ubicación o servidor: no seguir
+		}
+
+		remSending = false;
+		$('#btn-stop-reminders, #reminders-progress').hide();
+		$('#btn-reload-reminders').prop('disabled', false);
+		const left = list.length - total.enviado - total.omitido - total.error;
+		const text = `Enviados: ${total.enviado}\nOmitidos: ${total.omitido}\nCon error: ${total.error}` + (left ? `\nSin procesar: ${left}` : '') + (abort ? `\n\n${abort}` : '');
+		$('#reminders-summary').text(text.replace(/\n+/g, ' · '));
+		swal(abort ? 'El envío se interrumpió' : (remStop ? 'Envío detenido' : 'Envío terminado'), text, abort || total.error ? 'warning' : 'success')
+			.then(() => {
+				if (abort) return;
+				loadReminders();
+				if (total.enviado) setTimeout(loadReminders, 6000); // WhatsApp tarda unos segundos en confirmar la entrega
+			});
+	}
+
+	$('#tab-reminders-link').on('shown.bs.tab', loadReminders);
+	$('#btn-reload-reminders').on('click', loadReminders);
+	$('#btn-stop-reminders').on('click', function () { remStop = true; $(this).prop('disabled', true); });
+	$('#btn-send-reminders').on('click', function () {
+		const aviso = $(this).data('aviso');
+		const n = remPending.length;
+		swal({
+			title: `¿Enviar ${n} ${n === 1 ? 'recordatorio' : 'recordatorios'} de ${$(this).data('name')}?`,
+			text: (aviso ? `${aviso}\n\n` : '') + 'Se mandará un mensaje de WhatsApp a cada cliente "Por enviar".',
+			icon: 'warning',
+			buttons: ['Cancelar', 'Enviar']
+		}).then(function (ok) { if (ok && !remSending) sendReminders(); });
+	});
+	$(window).on('beforeunload', function () { if (remSending) return 'Hay un envío en curso.'; });
+
 	load();
 	loadDevices();
 	loadSchedules();

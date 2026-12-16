@@ -61,6 +61,16 @@
 /* Menú de ubicación para celular y tablet (hasta 1024px, igual que js/custom.js).
    Afuera quedan mensajes, confirmaciones y el pastel de cumpleaños; en escritorio no se muestra. */
 .right_topbar .icon_info ul.menu-movil { display: none; }
+/* Laptop chica: responsive.css oculta el selector de ubicación y es el único que queda */
+@media (min-width: 1025px) {
+    .right_topbar .icon_info ul.user_profile_dd:not(.menu-movil) { display: block; }
+}
+/* Con el menú lateral abierto la barra ocupa solo el espacio libre, para que el selector no quede fuera */
+@media (min-width: 1025px) and (max-width: 1199px) {
+    .right_topbar { margin-right: 0 !important; }
+    #sidebar.active + #content .topbar { width: calc(100% - 250px); }
+    #sidebar.active + #content .topbar #vGuia { width: 100px; }
+}
 @media (max-width: 1024px) {
     /* Encima de las columnas fijas de las tablas (z-index 2) y debajo del menú lateral (11) */
     .topbar { z-index: 10; }
@@ -69,9 +79,7 @@
 
     .right_topbar .icon_info ul.menu-movil { display: block; margin: 0 0 0 10px; }
     .right_topbar .solo-escritorio,
-    .right_topbar .navidad-toggle,
-    .left_topbar .ubicacion-izquierda,
-    .left_topbar .sin-opciones { display: none !important; }
+    .right_topbar .navidad-toggle { display: none !important; }
 
     /* Iconos de afuera (cumpleaños, mensajes, confirmaciones) con aire entre ellos */
     .right_topbar .icon_info ul:first-child > li { margin-left: 12px; }
@@ -128,8 +136,8 @@
             ?>
             <div class="left_topbar" style="margin-left:0px;">
                 <div class="icon_info">
-                <?php if($_SESSION["uIdRole"]!=3){ ?>
-                    <ul class="user_profile_dd<?php echo $nameOptionMenu==='' ? ' sin-opciones' : ''; ?>" style="display: <?php echo $display; ?>">
+                <?php if($_SESSION["uIdRole"]!=3 && $nameOptionMenu!==''){ // sin opciones propias no se muestra ?>
+                    <ul class="user_profile_dd" style="display: <?php echo $display; ?>">
                         <li style="background-color: <?php echo $colorActiveMenu;?> !important;"> <!-- #15283c !important -->
                             <a class="dropdown-toggle" data-toggle="dropdown">
                                 <span class="xname_user"><i class="fa fa-bars"></i> <span id="name_user"><?php echo $nameOptionMenu;?></span></span>
@@ -195,22 +203,6 @@
                                  <?php 
 								}
 								?>
-                                <?php foreach($getSelectCatalog as $loc){ ?>
-
-                                <?php if($loc['id_location'] != $_SESSION['uLocation']){ ?>
-
-                                    <a 
-                                        class="dropdown-item option-location-change ubicacion-izquierda" 
-                                        href="#"
-                                        data-slocation="<?php echo $loc['id_location']; ?>"
-                                        data-slocationd="<?php echo $loc['location_desc']; ?>"
-                                    >
-                                        <span><?php echo $loc['location_desc']; ?></span>
-                                    </a>
-
-                                <?php } ?>
-
-                            <?php } ?>
                             </div>
                         </li>
                     </ul>

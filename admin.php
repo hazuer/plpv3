@@ -6,6 +6,7 @@ require_once('includes/configuration.php');
 require_once('includes/DB.php');
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
+require_once('includes/recordatorio.php');
 
 // Administración: solo rol Administrador
 if ((int)$_SESSION['uIdRole'] !== PLP_ROLE_ADMIN) {
@@ -72,6 +73,9 @@ $botLocation  = $rstBot[0]['location_desc'] ?? '';
                                  </li>
                                  <li class="nav-item">
                                     <a class="nav-link" id="tab-bot-link" data-toggle="tab" href="#tab-bot" role="tab" aria-controls="tab-bot" aria-selected="false"><i class="fa fa-whatsapp"></i> Bot</a>
+                                 </li>
+                                 <li class="nav-item">
+                                    <a class="nav-link" id="tab-reminders-link" data-toggle="tab" href="#tab-reminders" role="tab" aria-controls="tab-reminders" aria-selected="false"><i class="fa fa-bell-o"></i> Recordatorios</a>
                                  </li>
                               </ul>
                               <div class="tab-content pt-3">
@@ -141,6 +145,27 @@ $botLocation  = $rstBot[0]['location_desc'] ?? '';
                                        <b><?php echo htmlspecialchars($botLocation); ?></b>
                                        <span id="bot-status" class="badge <?php echo $botEnabled ? 'badge-success' : 'badge-secondary'; ?>" style="font-size:13px;"><?php echo $botEnabled ? 'Bot activo' : 'Bot inactivo'; ?></span>
                                        <button type="button" id="onOffBot" class="btn <?php echo $botEnabled ? 'btn-danger' : 'btn-success'; ?>" data-enable="<?php echo $botEnabled ? 1 : 0; ?>" data-location="<?php echo $sessionLocId; ?>"><?php echo $botEnabled ? 'Desactivar Bot' : 'Activar Bot'; ?></button>
+                                    </div>
+                                 </div>
+                                 <div class="tab-pane fade" id="tab-reminders" role="tabpanel" aria-labelledby="tab-reminders-link" data-location="<?php echo $sessionLocId; ?>">
+                                    <p class="text-muted mb-3">Envía ahora el recordatorio de recolección de J&amp;T solo a los clientes de <b><?php echo htmlspecialchars($botLocation); ?></b> (cambia de ubicación con el selector de la barra superior).
+                                       Solo aparecen quienes escribieron en las últimas 24 horas, porque a los demás WhatsApp les rechaza el mensaje.
+                                       <?php echo in_array($sessionLocId, RECORDATORIO_AUTO_LOCS, true)
+                                          ? 'El envío automático diario sigue activo y no repite a quien ya se lo mandaste desde aquí.'
+                                          : 'Esta ubicación no está en el envío automático diario.'; ?></p>
+                                    <div class="admin-toolbar">
+                                       <button type="button" class="btn btn-success" id="btn-send-reminders" disabled><i class="fa fa-paper-plane"></i> <span>Enviar recordatorios</span></button>
+                                       <button type="button" class="btn btn-outline-danger" id="btn-stop-reminders" style="display:none;">Detener</button>
+                                       <button type="button" class="btn btn-outline-secondary" id="btn-reload-reminders"><i class="fa fa-refresh" style="color:inherit !important;"></i> Actualizar</button>
+                                    </div>
+                                    <div class="alert alert-warning py-2" id="reminders-notice" style="display:none;"></div>
+                                    <div class="progress mb-2" id="reminders-progress" style="display:none; height:8px;"><div class="progress-bar bg-success" style="width:0;"></div></div>
+                                    <p id="reminders-summary" class="mb-2" role="status"></p>
+                                    <div class="table-responsive" style="max-height:60vh;">
+                                       <table id="tbl-reminders" class="table table-striped table-bordered table-sm mb-0">
+                                          <thead><tr><th>Teléfono</th><th>Nombre</th><th>Guías</th><th>Resultado</th></tr></thead>
+                                          <tbody></tbody>
+                                       </table>
                                     </div>
                                  </div>
                               </div>
