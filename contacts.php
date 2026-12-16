@@ -8,8 +8,8 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 $id_location = $_SESSION['uLocation'];
 
-$cTelefono = $_POST['cTelefono'] ?? null;
-$cNombre   = $_POST['cNombre'] ?? null;
+$cTelefono = preg_replace('/\D/', '', (string)($_POST['cTelefono'] ?? '')); // solo dígitos
+$cNombre   = trim((string)($_POST['cNombre'] ?? ''));
 
 $andTelefono = '';
 if (!empty($cTelefono)) {
@@ -18,7 +18,8 @@ if (!empty($cTelefono)) {
 
 $andNombre = '';
 if (!empty($cNombre)) {
-    $andNombre = " AND c.contact_name LIKE '%$cNombre%'";
+    // El nombre puede llevar acentos o apóstrofos: se escapa en lugar de quitarlos
+    $andNombre = " AND c.contact_name LIKE '%".$db->getConnection()->real_escape_string($cNombre)."%'";
 }
 
 $sql="SELECT 
@@ -66,6 +67,32 @@ $contacts = $db->select($sql);
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 
          <script src="<?php echo BASE_URL;?>/assets/js/contacts.js?version=<?php echo time(); ?>"></script>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
+         <style>
+            @media only screen and (max-width: 768px) {
+                /* Columna de opciones fija a la derecha (encabezado y filas) */
+                #tbl-contacts_wrapper table.dataTable > thead > tr > th:last-child,
+                #tbl-contacts > tbody > tr > td:last-child:not(.dataTables_empty) {
+                    position: sticky;
+                    right: -1px; /* 1px de más para que no se asome texto en el borde */
+                    z-index: 2;
+                    padding-left: 8px !important;
+                    padding-right: 8px !important;
+                    text-align: center;
+                    border-left: 1px solid #dee2e6;
+                }
+                #tbl-contacts_wrapper table.dataTable > thead > tr > th:last-child { background-color: #fff; }
+                /* Sin flechas de orden: se encimaban con el título */
+                #tbl-contacts_wrapper table.dataTable > thead > tr > th:last-child::before,
+                #tbl-contacts_wrapper table.dataTable > thead > tr > th:last-child::after { display: none !important; }
+                /* Fondos sólidos para tapar lo que pasa por debajo */
+                #tbl-contacts > tbody > tr { background-color: #fff; }
+                #tbl-contacts > tbody > tr:nth-of-type(odd) { background-color: #f2f2f2; }
+                #tbl-contacts > tbody > tr > td:last-child { background-color: inherit; }
+                #tbl-contacts > tbody > tr > td:last-child > .row { margin: 0; }
+                #tbl-contacts > tbody > tr > td:last-child > .row > div { padding: 0; }
+            }
+         </style>
       </head>
 	<body class="dashboard dashboard_1">
       <div class="full_container">
@@ -90,7 +117,7 @@ $contacts = $db->select($sql);
 
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
-                                    <form id="frm-contacts" action="<?php echo BASE_URL;?>/contacts.php" method="POST">
+                                    <form id="frm-contacts" class="filtros-movil" action="<?php echo BASE_URL;?>/contacts.php" method="POST">
 										<div class="row">
 											<div class="col-md-2">
 												<div class="form-group">
@@ -101,7 +128,7 @@ $contacts = $db->select($sql);
 											<div class="col-md-2">
 												<div class="form-group">
 													<label for="cNombre"><b>Nombre:</b></label>
-													<input type="text" class="form-control" name="cNombre" id="cNombre" value="<?php echo $cNombre; ?>" autocomplete="off">
+													<input type="text" class="form-control" name="cNombre" id="cNombre" value="<?php echo htmlspecialchars($cNombre, ENT_QUOTES, 'UTF-8'); ?>" autocomplete="off">
 												</div>
 											</div>
 											<div class="col-md-1"><br>

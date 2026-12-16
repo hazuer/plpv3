@@ -58,7 +58,11 @@ if (!empty($cumpleNombres)) {
     max-width: 850px;
     min-height: 400px;
     padding: 45px 35px;
-    overflow: hidden;
+    /* Nunca más alto que la pantalla: si no cabe, se desliza por dentro */
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-x: hidden;
+    overflow-y: auto;
     text-align: center;
     border-radius: 30px;
     background: linear-gradient(135deg, #ffffff, #f3f9ff);
@@ -121,9 +125,10 @@ if (!empty($cumpleNombres)) {
     color: #673ab7;
 }
 .birthday-close {
-    position: absolute;
-    top: 12px;
-    right: 15px;
+    position: sticky;            /* siempre visible aunque se deslice el banner */
+    top: -33px;                  /* se mide desde el relleno (45px): queda a 12px del borde */
+    float: right;
+    margin: -33px -20px -5px 0;  /* en la esquina, sin empujar el título */
     z-index: 20;
     width: 38px;
     height: 38px;
@@ -144,6 +149,12 @@ if (!empty($cumpleNombres)) {
 @keyframes cakeFloat {
     0%,100% { transform: translateY(0); }
     50%     { transform: translateY(-10px); }
+}
+#birthdayConfetti {          /* el confeti que cae no debe alargar el banner */
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
 }
 .birthday-confetti {
     position: absolute;
@@ -172,10 +183,16 @@ if (!empty($cumpleNombres)) {
     0%, 80%, 100% { transform: scale(1); }
     90%           { transform: scale(1.25); }
 }
-@media(max-width:600px) {
-    .birthday-banner { width: 94%; padding: 40px 18px; }
-    .birthday-song   { font-size: 15px; padding: 12px; }
-    .birthday-cake   { font-size: 45px; }
+/* Celular vertical u horizontal: textos más chicos */
+@media (max-width: 600px), (max-height: 600px) {
+    .birthday-banner     { width: 94%; min-height: 0; padding: 14px 16px 18px; border-radius: 22px; }
+    .birthday-close      { top: -4px; width: 40px; height: 40px; margin: -4px -6px 0 0; }
+    .birthday-title      { clear: both; font-size: clamp(23px, 7.5vw, 36px); line-height: 1.2; text-shadow: 2px 2px 0 #fff, 3px 3px 0 #1976d2; }
+    .birthday-name       { margin: 12px 0; padding: 6px 20px; font-size: clamp(20px, 6.5vw, 30px); line-height: 1.25; }
+    .birthday-message    { margin: 6px auto 12px; font-size: 16px; line-height: 1.4; }
+    .birthday-song       { padding: 10px 12px; font-size: 14px; }
+    .birthday-song-title { margin-bottom: 4px; font-size: 17px; }
+    .birthday-cake       { position: static; margin-top: 12px; font-size: 38px; line-height: 1; }
 }
 </style>
 

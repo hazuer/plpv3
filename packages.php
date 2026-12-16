@@ -168,10 +168,6 @@ $templateMsj   = $user[0]['template'];
 				vertical-align: middle !important; /* centra vertical */
 				text-align: center;                 /* centra horizontal (opcional) */
 				}
-				#tbl-packages_filter input[type="search"] {
-					width: 150px; /* o el tamaño que quieras */
-					font-size: 14px; /* opcional para reducir texto */
-				}
 				table.dataTable {
 					color: black;
 					font-size: 13px; /* Reducción del tamaño de letra en un 25% */
@@ -179,6 +175,76 @@ $templateMsj   = $user[0]['template'];
 
 				.dt-buttons .buttons-excel {
 					display: none !important;
+				}
+
+				/* 1. Aprovechar todo el ancho de la pantalla */
+				#content {
+					padding-left: 0;
+					padding-right: 0;
+				}
+				.midde_cont .container-fluid > .row {
+					margin-left: 0;
+					margin-right: 0;
+				}
+				.midde_cont .container-fluid > .row > .col-md-12,
+				.midde_cont .padding_infor_info {
+					padding-left: 0;
+					padding-right: 0;
+				}
+
+				/* 2. Columnas fijas: acciones a la derecha (encabezado y filas) */
+				#tbl-packages_wrapper table.dataTable > thead > tr > th:last-child,
+				#tbl-packages > tbody > tr > td:last-child:not(.dataTables_empty) {
+					position: sticky;
+					right: 0;
+					z-index: 2;
+					width: 1% !important;
+					padding-left: 6px !important;
+					padding-right: 6px !important;
+					white-space: nowrap;
+					border-left: 1px solid #dee2e6;
+				}
+				/* Columna de casillas fija a la izquierda */
+				#tbl-packages_wrapper table.dataTable > thead > tr > th:first-child,
+				#tbl-packages > tbody > tr > td:first-child:not(.dataTables_empty) {
+					position: sticky;
+					left: 0;
+					z-index: 2;
+					border-right: 1px solid #dee2e6;
+				}
+				/* Fondos sólidos: la celda fija hereda el color de su fila y tapa lo que pasa por debajo */
+				#tbl-packages > tbody > tr { background-color: #fff; }
+				#tbl-packages > tbody > tr:nth-of-type(odd) { background-color: #f2f2f2; }
+				#tbl-packages > tbody > tr > td:first-child,
+				#tbl-packages > tbody > tr > td:last-child { background-color: inherit; }
+				#tbl-packages > tbody > tr > td:last-child > .row {
+					flex-wrap: nowrap;
+					justify-content: center;
+					margin: 0;
+				}
+				#tbl-packages > tbody > tr > td:last-child > .row > div {
+					flex: 0 0 auto;
+					width: auto;
+					padding: 0 2px;
+				}
+
+				/* 3. Buscador y sus botones separados */
+				#tbl-packages_filter input[type="search"] {
+					width: 150px;
+					font-size: 14px;
+				}
+				#clear-search,
+				#btn-load-all {
+					display: inline-block;
+					margin-left: 12px;
+					font-size: 14px; /* tamaño de los íconos */
+					vertical-align: middle;
+				}
+
+				/* 4. Letra 15% más chica (13px -> 11px) */
+				#tbl-packages_wrapper,
+				#tbl-packages_wrapper table.dataTable {
+					font-size: 11px;
 				}
 
 			div.swal-footer {

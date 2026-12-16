@@ -1,0 +1,64 @@
+/* Filtros alineados en celular. Se usa agregando la clase "filtros-movil" al formulario.
+   En escritorio no cambia nada. */
+@media only screen and (max-width: 768px) {
+    /* Campos y botones en dos columnas iguales, alineados por abajo */
+    .filtros-movil .row {
+        align-items: flex-end;
+        gap: 8px;
+        margin: 0 0 8px;
+    }
+    .filtros-movil .row > [class*="col-"] {
+        flex: 0 0 calc(50% - 4px);
+        width: calc(50% - 4px);
+        max-width: calc(50% - 4px);
+        padding: 0;
+    }
+    /* Ocupa la línea completa */
+    .filtros-movil .row > .fm-completo {
+        flex: 0 0 100%;
+        width: 100%;
+        max-width: 100%;
+    }
+    /* Reparte el ancho según el texto del botón */
+    .filtros-movil .row > .fm-auto {
+        flex: 1 1 auto;
+        width: auto;
+        max-width: none;
+    }
+    .filtros-movil .row > div > br { display: none; }
+    .filtros-movil .form-group { margin-bottom: 0; }
+    .filtros-movil label { margin-bottom: 2px; }
+    .filtros-movil .form-control {
+        min-width: 0;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+    .filtros-movil input.form-control,
+    .filtros-movil select.form-control,
+    .filtros-movil .btn { height: 38px !important; }
+    .filtros-movil .btn,
+    .fm-boton { width: 100%; }
+
+    /* Tabla: Excel a la izquierda y el buscador en el espacio restante */
+    .dataTables_wrapper .dt-buttons {
+        float: left !important;
+        width: auto;
+        margin: 0 10px 8px 0;
+    }
+    .dataTables_wrapper .dt-buttons .dt-button { margin: 0; }
+    .dataTables_wrapper .dataTables_filter {
+        float: none;
+        overflow: hidden;
+        margin: 0 0 8px;
+    }
+    .dataTables_wrapper .dataTables_filter label {
+        display: flex;
+        align-items: center;
+        margin: 0;
+    }
+    .dataTables_wrapper .dataTables_filter input[type="search"] {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .dataTables_wrapper .dataTables_filter #clear-search { margin-left: 6px; }
+}

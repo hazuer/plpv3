@@ -9,7 +9,7 @@ require_once('includes/session.php');
 
 $id_location = $_SESSION['uLocation'];
 
-$rParcel   = $_POST['rParcel'] ?? 99;
+$rParcel   = (int)($_POST['rParcel'] ?? 99);
 $andParcelIn = "";
 if(isset($rParcel)){
 	if($rParcel!=99){
@@ -37,6 +37,7 @@ if(isset($rParcel)){
 
         <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
          <script src="<?php echo BASE_URL;?>/assets/js/reports.js?version=<?php echo time(); ?>"></script>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
       </head>
     <body class="dashboard dashboard_1">
       <div class="full_container">
@@ -68,7 +69,7 @@ if(isset($rParcel)){
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
                                     			
-                                <form id="frm-reports" action="<?php echo BASE_URL;?>/reportspe.php" method="POST">
+                                <form id="frm-reports" class="filtros-movil" action="<?php echo BASE_URL;?>/reportspe.php" method="POST">
                                                 <div class="row">
                                                     <div class="col-md-2">
                                                         <div class="form-group">

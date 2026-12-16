@@ -7,3 +7,11 @@ vendor/
 
 # VS Code configuration
 .vscode/
+# Fotos de perfil subidas por los usuarios
+images/users/*
+!images/users/.htaccess
+# Archivos que envían los clientes por WhatsApp (identificaciones, documentos)
+meta/*
+!meta/.htaccess
+uploads/*
+!uploads/.htaccess

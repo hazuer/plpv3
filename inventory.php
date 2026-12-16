@@ -57,13 +57,16 @@ foreach($result as $row){
 	// Recorrer el array y contar los que comienzan con "JMX"
 	if (strpos($row['tracking'], 'JMX') === 0) {
 		$countJMX1++;
+		$parcel = 'jt';
 	}else if(
 		strpos($row['tracking'], 'CNMEX') === 0 ||
 		strpos($row['tracking'], 'YT') === 0
 	) {
 		$countCN1++;
+		$parcel = 'cn';
 	} else {
 		$countImile1++;
+		$parcel = 'im';
 	}
 	// Agrupar los paquetes por inicial
 	if (!isset($groupedPackages[$initial])) {
@@ -73,6 +76,7 @@ foreach($result as $row){
 	// Dentro de cada inicial, agrupar por folio
 	$groupedPackages[$initial][] = [
 		'tracking' => $row['tracking'],
+		'parcel'   => $parcel,
 		'folio'    => $folio,
 		'receiver' => $row['receiver'],
 		'marker'   => $row['marker'],
@@ -104,6 +108,21 @@ foreach($result as $row){
 			grid-template-columns: repeat(4, 1fr);
 		}
 		}
+
+		/* Marco de color por paquetería (mismos colores que las etiquetas JT / CN / IM) */
+		.pkg-item { padding-left: 5px; padding-right: 5px; }
+		.pkg-frame {
+			border: 2px solid transparent;
+			border-radius: 6px;
+			padding: 4px 2px;
+		}
+		.pkg-item[data-parcel="jt"] .pkg-frame { border-color: #f8d568; background: rgba(248, 213, 104, .18); }
+		.pkg-item[data-parcel="cn"] .pkg-frame { border-color: #8e24aa; background: rgba(142, 36, 170, .10); }
+		.pkg-item[data-parcel="im"] .pkg-frame { border-color: #03a9f4; background: rgba(3, 169, 244, .10); }
+
+		/* Etiquetas que muestran u ocultan su paquetería */
+		.badge-parcel { cursor: pointer; user-select: none; margin: 0 3px; }
+		.badge-parcel.parcel-off { opacity: .4; text-decoration: line-through; }
 	</style>
 	</head>
 	<body class="dashboard dashboard_1"><body class="dashboard dashboard_1">
@@ -174,19 +193,19 @@ foreach($result as $row){
 										?>
 
 										<?php if($countJMX > 0): ?>
-											<span class="badge px-3 py-2" style="background:#f8d568; font-size:14px; font-weight:bold;">
+											<span class="badge px-3 py-2 badge-parcel" data-parcel="jt" role="button" tabindex="0" aria-pressed="true" title="Mostrar u ocultar" style="background:#f8d568; font-size:14px; font-weight:bold;">
 												JT: <?php echo $countJMX; ?>
 											</span>
 										<?php endif; ?>
 
 										<?php if($countCN > 0): ?>
-											<span class="badge px-3 py-2" style="background:#007bff; color:#fff; font-size:14px; font-weight:bold;">
+											<span class="badge px-3 py-2 badge-parcel" data-parcel="cn" role="button" tabindex="0" aria-pressed="true" title="Mostrar u ocultar" style="background:#8e24aa; color:#fff; font-size:14px; font-weight:bold;">
 												CN: <?php echo $countCN; ?>
 											</span>
 										<?php endif; ?>
 
 										<?php if($countImile > 0): ?>
-											<span class="badge px-3 py-2" style="background:#03a9f4; color:#fff; font-size:14px; font-weight:bold;">
+											<span class="badge px-3 py-2 badge-parcel" data-parcel="im" role="button" tabindex="0" aria-pressed="true" title="Mostrar u ocultar" style="background:#03a9f4; color:#fff; font-size:14px; font-weight:bold;">
 												IM: <?php echo $countImile; ?>
 											</span>
 										<?php endif; ?>
@@ -197,11 +216,12 @@ foreach($result as $row){
 								<div class="card-footer bg-white border-0">
 									<div class="row">
 										<?php foreach ($packages as $package): ?>
-											<div class="col-3 col-sm-4 col-md-3 col-xxs-3 text-center mb-2" 
+											<div class="col-3 col-sm-4 col-md-3 col-xxs-3 text-center mb-2 pkg-item" 
+												data-parcel="<?php echo $package['parcel']; ?>" 
 												data-toggle="tooltip" 
 												data-placement="top" 
 												title="<?php echo $package['tracking'];?>-<?php echo $package['receiver'];?>">
-												<div class="d-flex flex-column align-items-center" style="color:<?php echo $package['marker'];?>; font-weight:bold;">
+												<div class="d-flex flex-column align-items-center pkg-frame" style="color:<?php echo $package['marker'];?>; font-weight:bold;">
 													<input 
 														type="checkbox" 
 														autocomplete="off" 

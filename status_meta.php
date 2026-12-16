@@ -9,8 +9,8 @@ require_once('includes/session.php');
 
 $id_location = $_SESSION['uLocation'];
 
-$smGuia   = $_POST['smGuia'] ?? '';
-$smPhone  = $_POST['smPhone'] ?? '';
+$smGuia   = preg_replace('/[^A-Za-z0-9\-]/', '', (string)($_POST['smGuia'] ?? '')); // solo letras, números y guion
+$smPhone  = preg_replace('/\D/', '', (string)($_POST['smPhone'] ?? '')); // solo dígitos
 
 $labelSub = "En Ruta";
 $sqlRutaFiltro ="SELECT 
@@ -100,6 +100,56 @@ $fechaDev = date("d/m/Y", strtotime("+2 days"));
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 <script src="<?php echo BASE_URL;?>/assets/js/whatsapp.js?version=<?php echo time(); ?>"></script>
          <script src="<?php echo BASE_URL;?>/assets/js/status_meta.js?version=<?php echo time(); ?>"></script>
+         <style>
+            /* Filtros y botones en una sola línea, todos de la misma altura */
+            #frm-est-meta > .row {
+                align-items: center;
+                gap: 8px;
+                margin: 0 0 12px;
+            }
+            #frm-est-meta > .row > div {
+                flex: 0 0 auto;
+                width: auto;
+                max-width: none;
+                padding: 0;
+            }
+            #frm-est-meta > .row > .sm-field { width: 220px; }
+            #frm-est-meta label,
+            #frm-est-meta br { display: none; }
+            #frm-est-meta .form-group { margin-bottom: 0; }
+            #frm-est-meta .form-control,
+            #frm-est-meta .btn { height: 38px; }
+
+            @media only screen and (max-width: 768px) {
+                /* Celular: campos arriba y botones abajo, en dos columnas iguales */
+                #frm-est-meta > .row > div,
+                #frm-est-meta > .row > .sm-field {
+                    flex: 0 0 calc(50% - 4px);
+                    width: calc(50% - 4px);
+                }
+                #frm-est-meta .btn { width: 100%; }
+                #frm-est-meta .form-control { padding-left: 8px; padding-right: 8px; }
+
+                /* Excel a la izquierda y el buscador de la tabla en el espacio restante */
+                #tbl-reports_wrapper .dt-buttons { float: left !important; width: auto; margin: 0 10px 8px 0; }
+                #tbl-reports_wrapper .dt-buttons .dt-button { margin: 0; }
+                #tbl-reports_filter {
+                    float: none;
+                    overflow: hidden;
+                    margin: 0 0 8px;
+                }
+                #tbl-reports_filter label {
+                    display: flex;
+                    align-items: center;
+                    margin: 0;
+                }
+                #tbl-reports_filter input[type="search"] {
+                    flex: 1 1 0;
+                    min-width: 0;
+                }
+                #tbl-reports_filter #clear-search { margin-left: 6px; }
+            }
+         </style>
       </head>
 	<body class="dashboard dashboard_1"><body class="dashboard dashboard_1">
       <div class="full_container">
@@ -133,16 +183,16 @@ $fechaDev = date("d/m/Y", strtotime("+2 days"));
 
                                     <form id="frm-est-meta" action="<?php echo BASE_URL;?>/status_meta.php" method="POST">
 										<div class="row">
-											<div class="col-md-2">
+											<div class="col-md-2 sm-field">
 												<div class="form-group">
 													<label for="smGuia"><b></b></label>
-													<input type="text" placeholder="Búscar Guía" class="form-control" name="smGuia" id="smGuia" value="<?php echo $smGuia; ?>" autocomplete="off">
+													<input type="text" placeholder="Buscar Guía" class="form-control" name="smGuia" id="smGuia" value="<?php echo $smGuia; ?>" autocomplete="off">
 												</div>
 											</div>
-                                            <div class="col-md-2">
+                                            <div class="col-md-2 sm-field">
 												<div class="form-group">
 													<label for="smPhone"><b></b></label>
-													<input type="text" placeholder="Búscar Télefono" class="form-control" name="smPhone" id="smPhone" value="<?php echo $smPhone; ?>" autocomplete="off">
+													<input type="text" placeholder="Buscar Teléfono" class="form-control" name="smPhone" id="smPhone" value="<?php echo $smPhone; ?>" autocomplete="off">
 												</div>
 											</div>
                                              <div class="col-md-1"><br>

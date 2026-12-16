@@ -27,9 +27,21 @@ $(document).ready(function() {
 	$(document).on("click", ".btn-uncheck-all", function () {
 		$(this)
 			.closest(".card")
-			.find(".chk-package:checked")
+			.find(".pkg-item:not(.d-none) .chk-package:checked") // solo los folios visibles
 			.prop("checked", false)
 			.trigger("change");
+	});
+
+	// Etiquetas JT / CN / IM: muestran u ocultan los folios de esa paquetería en su tarjeta
+	$(document).on("click keydown", ".badge-parcel", function (e) {
+		if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+		e.preventDefault();
+		const hide = !$(this).hasClass("parcel-off");
+		$(this).toggleClass("parcel-off", hide).attr("aria-pressed", String(!hide));
+		$(this)
+			.closest(".card")
+			.find(`.pkg-item[data-parcel="${$(this).data("parcel")}"]`)
+			.toggleClass("d-none", hide);
 	});
 
 });

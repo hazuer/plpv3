@@ -50,8 +50,8 @@ $(document).ready(function() {
 	});
 
     let currentPhone = null;
+    let currentRowIndex = 0; // posición del chat abierto dentro de la lista
     let selectedImageFile = null;
-    let indexes = table.rows({ search: 'applied', order: 'applied' }).indexes().toArray();
     let chatInterval = null; // 👉 Variable global para controlar el intervalo
 
     // Sesión vencida: se detiene la recarga y al aceptar se recarga la página,
@@ -330,7 +330,10 @@ $(`#tbl-msj-whats tbody`).on('click', '#btn-read-w', function () {
     let row = table.row($(this).closest('tr'));
     let data = row.data();
 
-    currentRowIndex = indexes.indexOf(row.index());
+    // Posición según el orden y la búsqueda que tiene la tabla en este momento
+    currentRowIndex = table.rows({ search: 'applied', order: 'applied' }).indexes().toArray().indexOf(row.index());
+    ocultarAvisoLista();
+    marcarExtremos();
     activarChat(data.sender_phone); // ✅ AQUÍ
     // $("#tophone").val(currentPhone);
     let phoneWaba = $("#phone_waba").val();
@@ -345,37 +348,51 @@ $(`#tbl-msj-whats tbody`).on('click', '#btn-read-w', function () {
     }, 10000);
 });
 
-$('#btn-prev-chat').on('click', function () {
-    let rows = table.rows({ search: 'applied', order: 'applied' });
-    if (currentRowIndex > 0) {
-        currentRowIndex--;
-        let rowIndex = rows.indexes()[currentRowIndex];
-        let data = table.row(rowIndex).data();
-        activarChat(data.sender_phone);
-        //$("#tophone").val(currentPhone);
+// Flechas del chat: avanzan por la lista y avisan al llegar a un extremo
+let avisoListaTimer = null;
 
-        cargarMensajes(currentPhone, $("#phone_waba").val());
-        // loadInfoTracking(currentPhone);
-        $('#modal-chat-w-title').html(`${currentPhone} - ${data.contact_name}`);
-        scrollTopChat();
+function ocultarAvisoLista() {
+    clearTimeout(avisoListaTimer);
+    $('#chat-aviso').prop('hidden', true).text('');
+}
+
+function avisarLista(texto) {
+    clearTimeout(avisoListaTimer);
+    $('#chat-aviso').prop('hidden', false).text(texto);
+    avisoListaTimer = setTimeout(ocultarAvisoLista, 4000);
+}
+
+// Se atenúan sin bloquearse: al tocarlas explican por qué ya no avanzan
+function marcarExtremos() {
+    const total = table.rows({ search: 'applied', order: 'applied' }).count();
+    const marcar = (boton, extremo) => $(boton).toggleClass('chat-extremo', extremo).attr('aria-disabled', String(extremo));
+    marcar('#btn-prev-chat', currentRowIndex <= 0);
+    marcar('#btn-next-chat', currentRowIndex >= total - 1);
+}
+
+function moverChat(paso) {
+    const rows    = table.rows({ search: 'applied', order: 'applied' });
+    const destino = currentRowIndex + paso;
+    if (destino < 0) {
+        avisarLista('Estás al inicio de la lista. No hay mensajes anteriores para leer.');
+        return;
     }
-});
-
-$('#btn-next-chat').on('click', function () {
-    let rows = table.rows({ search: 'applied', order: 'applied' });
-    if (currentRowIndex < rows.count() - 1) {
-        currentRowIndex++;
-        let rowIndex = rows.indexes()[currentRowIndex];
-        let data = table.row(rowIndex).data();
-        activarChat(data.sender_phone);
-        // $("#tophone").val(currentPhone);
-        cargarMensajes(currentPhone, $("#phone_waba").val());
-        // loadInfoTracking(currentPhone);
-        $('#modal-chat-w-title').html(`${currentPhone} - ${data.contact_name}`);
-        scrollTopChat();
+    if (destino >= rows.count()) {
+        avisarLista('Llegaste al final de la lista. No hay más mensajes para leer.');
+        return;
     }
-});
+    ocultarAvisoLista();
+    currentRowIndex = destino;
+    marcarExtremos();
+    const data = table.row(rows.indexes()[destino]).data();
+    activarChat(data.sender_phone);
+    cargarMensajes(currentPhone, $("#phone_waba").val());
+    $('#modal-chat-w-title').html(`${currentPhone} - ${data.contact_name}`);
+    scrollTopChat();
+}
 
+$('#btn-prev-chat').on('click', () => moverChat(-1));
+$('#btn-next-chat').on('click', () => moverChat(1));
 
 // Cerrar modal
 $('#btn-close-chatw, #btn-close-chatw-1').click(function(){
@@ -1139,6 +1156,12 @@ document.addEventListener("drop", function(e) {
         });
     }
 
+    function fechaHora(f) {
+        return new Date(f.replace(' ', 'T')).toLocaleString('es-MX', {
+            day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+        });
+    }
+
     function renderGuias(guias) {
         const $titulo = $('<h4>').text(`Guías activas (${guias.length})`);
         if (guias.length === 0) {
@@ -1149,7 +1172,10 @@ document.addEventListener("drop", function(e) {
             $('<li>').append(
                 $('<strong>').text(g.tracking),
                 $('<span class="chat-guide-status">').text(g.status_desc),
-                $('<span>').text(`Folio ${g.folio} · ${g.parcel} · ${g.location_desc}`)
+                $('<span>').append('Folio ', $('<b>').css('color', g.marker || '').text(g.folio), document.createTextNode(` · ${g.parcel} · ${g.location_desc}`)),
+                g.status_date ? $('<span class="chat-guide-by">').text(
+                    `${Number(g.status_changed) ? 'Cambió' : 'Registró'}: ${g.status_user || 'Sin usuario'} · ${fechaHora(g.status_date)}`
+                ) : null
             ).appendTo($lista);
         });
         return [$titulo, $lista];
@@ -1181,10 +1207,12 @@ document.addEventListener("drop", function(e) {
 
         const $list = $('<dl class="ps-list">').appendTo($box);
         const fila = (label, value) => $list.append($('<dt>').text(label), $('<dd>').text(value));
-        fila('Confirmados', `${num(d.confirmed)} (${pct(d.confirmed, d.total)})`);
+        fila('Confirmados', `${num(d.confirmed)} (${pct(d.confirmed, d.total)})` + (d.last_confirmed ? ` | Última conf. ${fecha(d.last_confirmed)}` : ''));
         fila('Entrega promedio', d.avg_hours === null ? '—' : espera(d.avg_hours));
         fila('Último recibido', fecha(d.last_date));
-        fila('Última entrega', fecha(d.last_delivery));
+        const conUsuario = u => u ? `${fecha(u.date)} · ${u.user || 'Sin usuario'}` : '—';
+        fila('Última entrega', conUsuario(d.last_delivery));
+        fila('Última devolución', conUsuario(d.last_return));
         fila('Paqueterías', d.parcels.map(p => `${p.name}: ${num(p.total)}`).join(' · '));
         fila('Sucursales', d.locations.map(l => `${l.name}: ${num(l.total)}`).join(' · '));
         fila(d.names_total > 1 ? `Nombres (${num(d.names_total)})` : 'Nombre',

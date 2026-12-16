@@ -42,7 +42,7 @@ $f1   = $fini . ' 00:00:00';
 $ffin = $diaFinal->format('Y-m-d');
 $f2   = $ffin . ' 23:59:59';
 
-$rParcel   = $_POST['rParcel'] ?? 99;
+$rParcel   = (int)($_POST['rParcel'] ?? 99); // solo número: va directo a la consulta
 $andParcelIn = "";
 if(isset($rParcel)){
 	if($rParcel!=99){

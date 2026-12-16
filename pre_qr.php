@@ -81,7 +81,19 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
 			.pre-qr-resumen .card-resumen h3 { margin: 0; font-size: 28px; font-weight: bold; color: #fff; }
 			.pre-qr-resumen .card-resumen small { font-size: 13px; }
 			.pre-qr-resumen .detalle { font-size: 13px; line-height: 1.6; }
+			/* Pantallas anchas (celular en horizontal, tablet y escritorio): una sola línea, misma altura.
+			   En celular vertical los acomoda assets/css/filtros-movil.css */
+			@media only screen and (min-width: 768.02px) {
+				#frm-pre-qr > .row { flex-wrap: nowrap; align-items: flex-end; gap: 10px; margin: 0 0 12px; }
+				#frm-pre-qr > .row > div { flex: 0 0 auto; width: auto; max-width: none; padding: 0; }
+				#frm-pre-qr > .row > .col-md-2 { flex: 1 1 0; min-width: 0; }
+				#frm-pre-qr > .row > div > br { display: none; }
+				#frm-pre-qr .form-group { margin-bottom: 0; }
+				#frm-pre-qr .form-control,
+				#frm-pre-qr .btn { height: 36px !important; }
+			}
 		</style>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
       </head>
 	<body class="dashboard dashboard_1">
       <div class="full_container">
@@ -103,7 +115,7 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
                            <div class="white_shd full margin_bottom_30">
                               <div class="table_section padding_infor_info">
 
-								<form id="frm-pre-qr" action="<?php echo BASE_URL;?>/pre_qr.php" method="POST">
+								<form id="frm-pre-qr" class="filtros-movil" action="<?php echo BASE_URL;?>/pre_qr.php" method="POST">
 									<div class="row">
 										<div class="col-md-2">
 											<div class="form-group">
@@ -139,7 +151,7 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
 												</select>
 											</div>
 										</div>
-										<div class="col-md-2">
+										<div class="col-md-2 fm-completo">
 											<div class="form-group">
 												<label for="pqGuia"><b>Guía:</b></label>
 												<input type="text" class="form-control" name="pqGuia" id="pqGuia" value="<?php echo $h($pqGuia); ?>" autocomplete="off" title="Al buscar una guía no se toman en cuenta las fechas">
@@ -155,7 +167,7 @@ $h = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8'); }
 								</form>
 								<div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:10px;">
 									<span><b>Ubicación destino:</b> <?php echo $h($pqUbicacion); ?> <small class="text-muted">(la de tu sesión; para ver otra, cámbiala en el menú)</small></span>
-									<button id="btn-pq-descargar" type="button" class="btn btn-primary"><i class="fa fa-download"></i> Descargar guías (<?php echo count($lecturas); ?>)</button>
+									<button id="btn-pq-descargar" type="button" class="btn btn-primary fm-boton"><i class="fa fa-download"></i> Descargar guías (<?php echo count($lecturas); ?>)</button>
 								</div>
 								<hr>
 

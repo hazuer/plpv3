@@ -61,6 +61,48 @@ $packages = $db->select($sql);
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 
          <script src="<?php echo BASE_URL;?>/assets/js/p_confirm.js?version=<?php echo time(); ?>"></script>
+         <style>
+            @media only screen and (max-width: 768px) {
+                /* Liberar a todo el ancho; debajo, Excel y el buscador en una sola línea */
+                #btn-liberar-seleccionados { width: 100%; height: 38px; }
+                #tbl-p-confirm_wrapper .dt-buttons { float: left !important; width: auto; margin: 0 10px 8px 0; }
+                #tbl-p-confirm_wrapper .dt-buttons .dt-button { margin: 0; }
+                #tbl-p-confirm_filter {
+                    float: none;
+                    overflow: hidden;
+                    margin: 0 0 8px;
+                }
+                #tbl-p-confirm_filter label {
+                    display: flex;
+                    align-items: center;
+                    margin: 0;
+                }
+                #tbl-p-confirm_filter input[type="search"] {
+                    flex: 1 1 0;
+                    min-width: 0;
+                }
+                #tbl-p-confirm_filter #clear-search { margin-left: 6px; }
+
+                /* Columna de casillas fija a la izquierda (encabezado y filas) */
+                #tbl-p-confirm_wrapper table.dataTable > thead > tr > th:first-child,
+                #tbl-p-confirm > tbody > tr > td:first-child:not(.dataTables_empty) {
+                    position: sticky;
+                    left: -1px; /* 1px de más para que no se asome texto en el borde */
+                    z-index: 2;
+                    padding-left: 10px !important;
+                    padding-right: 10px !important;
+                    text-align: center;
+                    border-right: 1px solid #dee2e6;
+                }
+                /* Sin flechas de orden: se encimaban con la casilla */
+                #tbl-p-confirm_wrapper table.dataTable > thead > tr > th:first-child::before,
+                #tbl-p-confirm_wrapper table.dataTable > thead > tr > th:first-child::after { display: none !important; }
+                /* Fondos sólidos para tapar lo que pasa por debajo */
+                #tbl-p-confirm > tbody > tr { background-color: #fff; }
+                #tbl-p-confirm > tbody > tr:nth-of-type(odd) { background-color: #f2f2f2; }
+                #tbl-p-confirm > tbody > tr > td:first-child { background-color: inherit; }
+            }
+         </style>
       </head>
 	<body class="dashboard dashboard_1"><body class="dashboard dashboard_1">
       <div class="full_container">
@@ -91,10 +133,12 @@ $packages = $db->select($sql);
 
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
-                                 <table id="tbl-p-confirm"class="table table-striped table-hover" cellspacing="0" style="width:100%"><div class="mb-3">
-    <button type="button" id="btn-liberar-seleccionados" class="btn btn-success">
-    <i class="fa fa-unlock"></i> Liberar seleccionados
-</button>
+                                 <div class="mb-3">
+                                    <button type="button" id="btn-liberar-seleccionados" class="btn btn-success">
+                                       <i class="fa fa-unlock"></i> Liberar seleccionados
+                                    </button>
+                                 </div>
+                                 <table id="tbl-p-confirm" class="table table-striped table-hover" cellspacing="0" style="width:100%">
 										<thead class="thead-dark">
 											<tr>
 												<th>
@@ -160,7 +204,6 @@ $packages = $db->select($sql);
 											</tr>
 										<?php endforeach; ?>
 										</tbody>
-									</tbody>
 									</table>
 
                                  </div>

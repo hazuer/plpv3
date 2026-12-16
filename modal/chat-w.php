@@ -15,6 +15,7 @@
                         <input type="hidden" id="phone_number_id" value="<?php echo $infoLocation[0]['phone_number_id']?>" readonly>
                 </div>
                 <div class="chat-layout" id="chat-layout">
+                <p class="chat-aviso" id="chat-aviso" role="status" hidden></p>
                 <aside class="chat-info" id="chat-info" aria-label="Información del número">
                     <div class="chat-info-inner">
                         <div class="chat-info-head">

@@ -6,8 +6,9 @@ require_once('includes/configuration.php');
 require_once('includes/DB.php');
 $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
-$tat  = $_POST['txt-a-guides'] ?? 0;
-$lineasTat = explode("\n", $tat);
+$tat  = (string)($_POST['txt-a-guides'] ?? '');
+// Una guía por línea: solo letras, números y guion (también quita espacios y el \r que agrega el navegador)
+$lineasTat = preg_replace('/[^A-Za-z0-9\-]/', '', explode("\n", $tat));
 $packages  = [];
 $rowEmpty  = ["id_package"    => "0" ,
 	"location_desc" => "NA" ,
@@ -141,6 +142,7 @@ foreach ($lineasTat as $linea) {
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 
          <script src="<?php echo BASE_URL;?>/assets/js/reports.js?version=<?php echo time(); ?>"></script>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
       </head>
 <body class="dashboard dashboard_1"><body class="dashboard dashboard_1">
       <div class="full_container">
@@ -172,15 +174,15 @@ foreach ($lineasTat as $linea) {
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
                                     		
-									<form id="frm-reports" action="<?php echo BASE_URL;?>/audit.php" method="POST">
+									<form id="frm-reports" class="filtros-movil" action="<?php echo BASE_URL;?>/audit.php" method="POST">
 										<div class="row">
-											<div class="col-md-8">
+											<div class="col-md-8 fm-completo">
 												<div class="form-group">
 													<label for="txt-a-guides"><b>Pega guías (Excel) para auditoría:</b></label>
 													<textarea class="form-control" id="txt-a-guides" name="txt-a-guides" rows="4" ></textarea>
 												</div>
 											</div>
-											<div class="col-md-2"><br>
+											<div class="col-md-2 fm-completo"><br>
 												<div class="form-group">
 													<button id="btn-admin-filt" type="submit" class="btn btn-success" title="Filtrar" data-dismiss="modal">Filtrar</button>
 												</div>

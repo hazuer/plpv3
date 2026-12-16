@@ -10,17 +10,21 @@ $db = new DB(HOST,USERNAME,PASSWD,DBNAME,PORT,SOCKET);
 require_once('includes/session.php');
 $id_location = $_SESSION['uLocation'];
 
-$rFstatus = $_POST['rFstatus'] ?? 3;
-$rFIni    = $_POST['rFIni'] ?? null;
-$rFFin    = $_POST['rFFin'] ?? null;
-$rGuia    = $_POST['rGuia'] ?? null;
-$rFolio   = $_POST['rFolio'] ?? null;
-$rTelefono = $_POST['rTelefono'] ?? null;
-$rParcel   = $_POST['rParcel'] ?? 99;
-$rRepartidor = $_POST['rRepartidor'] ?? 99;
+// Los filtros van directo a la consulta: aquí se deja pasar solo el formato esperado de cada uno
+$soloFecha = function ($f) { return (is_string($f) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $f)) ? $f : ''; };
+$soloClave = function ($v) { return preg_replace('/[^A-Za-z0-9\-]/', '', (string)$v); }; // letras, números y guion
 
-$rFIniLib    = $_POST['rFIniLib'] ?? date('Y-m-d');
-$rFFinLib    = $_POST['rFFinLib'] ?? date('Y-m-d');
+$rFstatus = (int)($_POST['rFstatus'] ?? 3);
+$rFIni    = $soloFecha($_POST['rFIni'] ?? '');
+$rFFin    = $soloFecha($_POST['rFFin'] ?? '');
+$rGuia    = $soloClave($_POST['rGuia'] ?? '');
+$rFolio   = $soloClave($_POST['rFolio'] ?? '');
+$rTelefono = preg_replace('/\D/', '', (string)($_POST['rTelefono'] ?? '')); // solo dígitos
+$rParcel   = (int)($_POST['rParcel'] ?? 99);
+$rRepartidor = (int)($_POST['rRepartidor'] ?? 99);
+
+$rFIniLib    = $soloFecha($_POST['rFIniLib'] ?? date('Y-m-d'));
+$rFFinLib    = $soloFecha($_POST['rFFinLib'] ?? date('Y-m-d'));
 
 $andStatusIn = "";
 if(isset($rFstatus)){
@@ -146,6 +150,7 @@ $packages = $db->select($sql);
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 
 		<script src="<?php echo BASE_URL;?>/assets/js/reports.js?version=<?php echo time(); ?>"></script>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
       </head>
 	<body class="dashboard dashboard_1">
       <div class="full_container">
@@ -171,7 +176,7 @@ $packages = $db->select($sql);
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
 
-									<form id="frm-reports" action="<?php echo BASE_URL;?>/reports.php" method="POST">
+									<form id="frm-reports" class="filtros-movil" action="<?php echo BASE_URL;?>/reports.php" method="POST">
 										<div class="row">
 											<div class="col-md-2">
 												<div class="form-group">

@@ -244,15 +244,16 @@ const loading = () => {
 		closeOnClickOutside: false
 	});
 }
-// Activar / desactivar bot de la ubicación actual (menú de Paquetes y de Admin; roles 1 y 2)
+// Activar / desactivar bot de la ubicación actual (pestaña Bot de Admin; solo rol 1)
 $(document).on("click", "#onOffBot", function (e) {
 	e.preventDefault();
-	let enable = ($(this).data("enable") == 1) ? 0 : 1;
+	let $btn = $(this);
+	let enable = ($btn.data("enable") == 1) ? 0 : 1;
 	let txtBot = (enable == 1) ? "Bot activo" : "Bot inactivo";
 
 	let formData = new FormData();
 	formData.append('enable', enable);
-	formData.append('id_location', $('#option-location').val());
+	formData.append('id_location', $btn.data("location"));
 	formData.append('option', 'onOffBot');
 
 	$.ajax({
@@ -269,9 +270,14 @@ $(document).on("click", "#onOffBot", function (e) {
 		}
 		swal(`${txtBot}`, "", "success");
 		$('.swal-button-container').hide();
+		// Se actualiza el estado sin recargar, para no perder la pestaña abierta
+		$btn.data("enable", enable)
+			.text(enable == 1 ? "Desactivar Bot" : "Activar Bot")
+			.toggleClass("btn-danger", enable == 1).toggleClass("btn-success", enable == 0);
+		$('#bot-status').text(txtBot)
+			.toggleClass("badge-success", enable == 1).toggleClass("badge-secondary", enable == 0);
 		setTimeout(function () {
 			swal.close();
-			window.location.reload();
 		}, 1500);
 	}).fail(function (e) {
 		console.log("Opps algo salió mal", e);

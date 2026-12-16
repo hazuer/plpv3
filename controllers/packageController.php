@@ -1900,8 +1900,8 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 	break;
 
 	case 'onOffBot':
-		// Solo Administrador (1) y Operador CEDIS (2)
-		if (empty($_SESSION['uActive']) || !in_array((int)($_SESSION['uIdRole'] ?? 0), [1, 2], true)) {
+		// Solo Administrador (1)
+		if (empty($_SESSION['uActive']) || (int)($_SESSION['uIdRole'] ?? 0) !== 1) {
 			echo json_encode(['success' => 'false', 'message' => 'No tienes permiso para cambiar el bot']);
 			break;
 		}

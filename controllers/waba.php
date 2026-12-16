@@ -272,7 +272,7 @@ switch ($_POST['option'] ?? '') {
 			}
 
 			$listIds = explode(",", $ids);
-			$nDate   = date('Y-m-d H:I:s');
+			$nDate   = date('Y-m-d H:i:s');
 			foreach ($listIds as $id_package) {
 			//var_dump('id_package',$id_package);
 				$sqlSaveNotification = "INSERT INTO notification 
@@ -609,29 +609,43 @@ LIMIT 50
 	break;
 
 	case 'infoGuias':
-		$tophone    = $_POST['tophone'] ?? '';
+		$phone10 = substr(preg_replace('/\D/', '', $_POST['tophone'] ?? ''), -10);
 
-		if (!$tophone) {
+		if (!$phone10) {
 			echo json_encode([]);
 			exit;
 		}
-		$phone10 = substr($tophone, -10);
+		// Quién y cuándo puso el estatus actual (logger): el último cambio real a ese estatus.
+		// Si nunca cambió (paquete nuevo), el registro inicial. Se ignoran las ediciones sin cambio de estatus.
 		$sql = "SELECT 
 			cp.parcel,
 			p.tracking,
 			p.folio,
+			p.marker,
 			s.status_desc,
-			l.location_desc 
+			l.location_desc,
+			lg.datelog AS status_date,
+			COALESCE(NULLIF(TRIM(u.full_name), ''), u.user) AS status_user,
+			(lg.old_id_status <> lg.new_id_status) AS status_changed
 		FROM
 			package p 
 			INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact 
 			INNER JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel 
 			INNER JOIN cat_status s ON s.id_status = p.id_status 
 			INNER JOIN cat_location l ON l.id_location = p.id_location 
+			LEFT JOIN logger lg ON lg.id_log = (
+				SELECT COALESCE(
+					MAX(CASE WHEN x.old_id_status <> x.new_id_status THEN x.id_log END),
+					MIN(x.id_log)
+				)
+				FROM logger x
+				WHERE x.id_package = p.id_package AND x.new_id_status = CAST(p.id_status AS CHAR)
+			)
+			LEFT JOIN users u ON u.id = lg.id_user
 		WHERE 
-			cc.phone IN('".$phone10."') 
+			cc.phone = ? 
 			AND p.id_status NOT IN(3,4,8)";
-		$rst   = $db->select($sql);
+		$rst   = plpQuery($db, $sql, 's', [$phone10]);
 		$total = count($rst);
 
 		$jsonRst = ['success' => false, 'data' => []];
@@ -662,7 +676,6 @@ LIMIT 50
 					)) AS confirmed,
 					MIN(p.c_date) AS first_date,
 					MAX(p.c_date) AS last_date,
-					MAX(CASE WHEN p.id_status = 3 THEN p.d_date END) AS last_delivery,
 					AVG(CASE WHEN p.id_status = 3 AND p.d_date >= p.c_date THEN TIMESTAMPDIFF(MINUTE, p.c_date, p.d_date) END) / 60 AS avg_hours,
 					MIN(CASE WHEN p.id_status NOT IN (3,4) THEN p.c_date END) AS oldest_active
 				FROM package p
@@ -693,6 +706,31 @@ LIMIT 50
 			};
 			$names = $groupBy('UPPER(TRIM(cc.contact_name))', '');
 
+			// Última vez que un paquete pasó a Confirmado (5), aunque después haya cambiado de estatus
+			$lastConfirmed = plpQuery($db,
+				"SELECT MAX(l.datelog) AS date
+				FROM package p
+				INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+				INNER JOIN logger l ON l.id_package = p.id_package
+				WHERE cc.phone = ? AND l.new_id_status = '5' AND l.old_id_status <> '5'",
+				's', [$phone10]
+			)[0]['date'];
+
+			// Último paquete entregado (3) o devuelto (4): cuándo y quién lo registró
+			$ultimo = function ($idStatus) use ($db, $phone10) {
+				$rows = plpQuery($db,
+					"SELECT p.d_date AS date, COALESCE(NULLIF(TRIM(u.full_name), ''), u.user) AS user
+					FROM package p
+					INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+					LEFT JOIN users u ON u.id = p.d_user_id
+					WHERE cc.phone = ? AND p.id_status = ? AND p.d_date IS NOT NULL
+					ORDER BY p.d_date DESC
+					LIMIT 1",
+					'si', [$phone10, $idStatus]
+				);
+				return $rows[0] ?? null;
+			};
+
 			$oldestDays = $sum['oldest_active'] === null ? null
 				: (int)(new DateTime(substr($sum['oldest_active'], 0, 10)))->diff(new DateTime('today'))->days;
 
@@ -702,9 +740,11 @@ LIMIT 50
 				'returned'           => (int)$sum['returned'],
 				'active'             => (int)$sum['active'],
 				'confirmed'          => (int)$sum['confirmed'],
+				'last_confirmed'     => $lastConfirmed,
 				'first_date'         => $sum['first_date'],
 				'last_date'          => $sum['last_date'],
-				'last_delivery'      => $sum['last_delivery'],
+				'last_delivery'      => $ultimo(3),
+				'last_return'        => $ultimo(4),
 				'avg_hours'          => $sum['avg_hours'] === null ? null : round((float)$sum['avg_hours'], 1),
 				'oldest_active_days' => $oldestDays,
 				'parcels'            => $groupBy('cp.parcel', 'INNER JOIN cat_parcel cp ON cp.id_cat_parcel = p.id_cat_parcel'),

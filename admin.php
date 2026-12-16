@@ -16,6 +16,9 @@ if ((int)$_SESSION['uIdRole'] !== PLP_ROLE_ADMIN) {
 $catRoles     = $db->select("SELECT id_role, role_name FROM cat_roles ORDER BY id_role");
 $catLocations = $db->select("SELECT id_location, location_desc FROM cat_location ORDER BY id_location");
 $sessionLocId = (int)explode(',', (string)($_SESSION['uLocation'] ?? ''))[0];
+$rstBot       = $db->select("SELECT location_desc, enable_bot FROM cat_location WHERE id_location = $sessionLocId");
+$botEnabled   = (int)($rstBot[0]['enable_bot'] ?? 0) === 1;
+$botLocation  = $rstBot[0]['location_desc'] ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="es-MX">
@@ -66,6 +69,9 @@ $sessionLocId = (int)explode(',', (string)($_SESSION['uLocation'] ?? ''))[0];
                                  </li>
                                  <li class="nav-item">
                                     <a class="nav-link" id="tab-schedules-link" data-toggle="tab" href="#tab-schedules" role="tab" aria-controls="tab-schedules" aria-selected="false"><i class="fa fa-clock-o"></i> Horarios CDI</a>
+                                 </li>
+                                 <li class="nav-item">
+                                    <a class="nav-link" id="tab-bot-link" data-toggle="tab" href="#tab-bot" role="tab" aria-controls="tab-bot" aria-selected="false"><i class="fa fa-whatsapp"></i> Bot</a>
                                  </li>
                               </ul>
                               <div class="tab-content pt-3">
@@ -128,6 +134,14 @@ $sessionLocId = (int)explode(',', (string)($_SESSION['uLocation'] ?? ''))[0];
                                  <div class="tab-pane fade" id="tab-schedules" role="tabpanel" aria-labelledby="tab-schedules-link">
                                     <p class="text-muted mb-3">Horario de atención del CDI de tu sesión actual (cámbialo con el selector de ubicación de la barra superior). Lo usa el bot de WhatsApp para responder "¿a qué hora abren?" y en el recordatorio de las 24 horas. Un día sin marcar se informa como <b>cerrado</b>.</p>
                                     <div class="row" id="schedules-container"></div>
+                                 </div>
+                                 <div class="tab-pane fade" id="tab-bot" role="tabpanel" aria-labelledby="tab-bot-link">
+                                    <p class="text-muted mb-3">Bot de WhatsApp del CDI de tu sesión actual (cámbialo con el selector de ubicación de la barra superior).</p>
+                                    <div class="admin-toolbar">
+                                       <b><?php echo htmlspecialchars($botLocation); ?></b>
+                                       <span id="bot-status" class="badge <?php echo $botEnabled ? 'badge-success' : 'badge-secondary'; ?>" style="font-size:13px;"><?php echo $botEnabled ? 'Bot activo' : 'Bot inactivo'; ?></span>
+                                       <button type="button" id="onOffBot" class="btn <?php echo $botEnabled ? 'btn-danger' : 'btn-success'; ?>" data-enable="<?php echo $botEnabled ? 1 : 0; ?>" data-location="<?php echo $sessionLocId; ?>"><?php echo $botEnabled ? 'Desactivar Bot' : 'Activar Bot'; ?></button>
+                                    </div>
                                  </div>
                               </div>
                            </div>

@@ -222,6 +222,29 @@
     color: inherit;
 }
 
+/* Aviso al llegar al inicio o al final de la lista con las flechas */
+.chat-aviso {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    z-index: 5;                  /* encima del panel de información (3) */
+    width: max-content;
+    max-width: calc(100% - 24px);
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 18px;
+    background: #15283c;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .3);
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+.chat-aviso[hidden] { display: none; }
+.btn.chat-extremo { opacity: .45; }
+
 /* Panel deslizable con la información del número */
 .chat-layout {
     position: relative;
@@ -239,22 +262,25 @@
     width: 0;
     overflow: hidden;
     visibility: hidden;
-    background: #fff;
-    transition: width .25s ease, visibility 0s .25s;
+    margin: 0 0 16px;            /* termina a la altura del cuadro de texto */
+    border-radius: 6px;
+    background: #eaf4f0;
+    transition: width .25s ease, margin .25s ease, visibility 0s .25s;
 }
 .info-open .chat-info {
-    width: 292px;
+    width: 280px;
+    margin-right: 12px;
     visibility: visible;
-    transition: width .25s ease;
+    transition: width .25s ease, margin .25s ease;
 }
 /* Se desplaza por dentro para no estirar el chat */
 .chat-info-inner {
     position: absolute;
     top: 0;
-    bottom: 16px;
+    bottom: 0;
     left: 0;
     width: 280px;
-    padding-right: 10px;
+    padding: 0 10px 10px;
     overflow-y: auto;
     overscroll-behavior: contain;
     color: #1b2333;
@@ -268,7 +294,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: #fff;
+    background: #eaf4f0;         /* igual que .chat-info: tapa lo que se desliza debajo */
 }
 .chat-info-head strong {
     font-size: 13px;
@@ -311,7 +337,7 @@
     justify-content: space-between;
     column-gap: 8px;
     padding: 4px 0;
-    border-top: 1px solid #e3e6e9;
+    border-top: 1px solid #d0dfd8;
 }
 .chat-guides strong,
 .chat-guides span {
@@ -320,6 +346,8 @@
 }
 .chat-guides strong { font-weight: 700; }
 .chat-guides span { flex-basis: 100%; color: #56606b; font-size: 11px; }
+.chat-guides b { font-size: 13px; font-weight: 700; }
+.chat-guides .chat-guide-by { color: #1b2333; }
 .chat-guides .chat-guide-status { flex-basis: auto; color: #0b5e8a; font-weight: 600; }
 
 /* Historial del número */
@@ -334,7 +362,7 @@
     align-items: center;
     padding: 4px 8px;
     border-radius: 4px;
-    background: #f1f3f5;
+    background: #fff;
 }
 .ps-card span {
     display: block;
@@ -365,7 +393,7 @@
 .ps-list dd {
     margin: 0;
     padding: 3px 0;
-    border-top: 1px solid #e3e6e9;
+    border-top: 1px solid #d0dfd8;
 }
 .ps-list dt {
     padding-right: 10px;
@@ -377,7 +405,12 @@
     overflow-wrap: anywhere;
 }
 
-/* Con espacio suficiente la ventana se ensancha y el chat conserva su tamaño */
+/* Panel más ancho cuando la ventana ya es grande; el espacio se toma del chat */
+@media (min-width: 992px) {
+    .info-open .chat-info { width: 350px; }
+    .chat-info-inner { width: 350px; }
+}
+/* Con espacio suficiente la ventana se ensancha para que quepan panel y chat */
 @media (min-width: 1140px) {
     #modal-chat-w .modal-dialog { transition: max-width .25s ease, transform .3s ease-out; }
     #modal-chat-w .modal-dialog.chat-wide { max-width: 1092px; }
@@ -391,6 +424,7 @@
         bottom: 0;
         left: 0;
         width: 100%;
+        margin: 0;
     }
     .chat-info {
         transform: translateX(-100%);

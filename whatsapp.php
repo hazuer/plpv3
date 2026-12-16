@@ -44,6 +44,59 @@ $template = $db->select($sqlTemplates);
     border: 2px dashed #5bc0de;
     background: #f0fcff;
 }
+
+@media only screen and (max-width: 768px) {
+    /* Buscador, Filtrar y Borrar en una sola línea */
+    #frm-msj-meta > .row {
+        flex-wrap: nowrap;
+        align-items: center;
+        margin: 0 0 10px;
+    }
+    #frm-msj-meta > .row > div {
+        flex: 0 0 auto;
+        width: auto;
+        max-width: none;
+        padding: 0 0 0 8px;
+    }
+    #frm-msj-meta > .row > div:first-child {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-left: 0;
+    }
+    #frm-msj-meta label,
+    #frm-msj-meta br { display: none; }
+    #frm-msj-meta .form-group { margin-bottom: 0; }
+    #frm-msj-meta .form-control,
+    #frm-msj-meta .btn { height: 38px; }
+
+    /* Columna de opciones fija a la derecha (encabezado y filas) */
+    #tbl-msj-whats_wrapper table.dataTable > thead > tr > th:last-child,
+    #tbl-msj-whats > tbody > tr > td:last-child:not(.dataTables_empty) {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+        white-space: nowrap;
+        border-left: 1px solid #dee2e6;
+    }
+    /* Sin flechas de orden: se encimaban con el título */
+    #tbl-msj-whats_wrapper table.dataTable > thead > tr > th:last-child::before,
+    #tbl-msj-whats_wrapper table.dataTable > thead > tr > th:last-child::after { display: none !important; }
+    /* Fondos sólidos: la celda fija hereda el color de su fila y tapa lo que pasa por debajo */
+    #tbl-msj-whats > tbody > tr { background-color: #fff; }
+    #tbl-msj-whats > tbody > tr:nth-of-type(odd) { background-color: #f2f2f2; }
+    #tbl-msj-whats > tbody > tr > td:last-child { background-color: inherit; }
+    #tbl-msj-whats > tbody > tr > td:last-child > .row {
+        justify-content: center;
+        margin: 0;
+    }
+    #tbl-msj-whats > tbody > tr > td:last-child > .row > div {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 0;
+    }
+}
          </style>
       </head>
    <body class="dashboard dashboard_1"><body class="dashboard dashboard_1">

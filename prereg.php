@@ -63,6 +63,7 @@ $packages = $db->select($sql);
 		<script type="text/javascript" src="<?php echo BASE_URL;?>/assets/js/libraries/dataTables.checkboxes.min.js"></script>
 
          <script src="<?php echo BASE_URL;?>/assets/js/prereg.js?version=<?php echo time(); ?>"></script>
+         <link rel="stylesheet" href="<?php echo BASE_URL;?>/assets/css/filtros-movil.css?version=<?php echo time(); ?>"/>
       </head>
 	<body class="dashboard dashboard_1"><body class="dashboard dashboard_1">
       <div class="full_container">
@@ -93,14 +94,14 @@ $packages = $db->select($sql);
 
                               <div class="table_section padding_infor_info">
                                  <div class="table-responsive-sm">
-									<form id="frm-pre">
+									<form id="frm-pre" class="filtros-movil">
 										<div class="row">
-                                             <div class="col-md-2"><br>
+                                             <div class="col-md-2 fm-auto"><br>
 												<div class="form-group">
 													<button id="btn-create-cb-pre" type="button" class="btn btn-success">Crear códigos de barras</button>
 												</div>
                                             </div>
-                                            <div class="col-md-1"><br>
+                                            <div class="col-md-1 fm-auto"><br>
                                                 <button id="btn-borrar-pre" type="button" class="btn btn-warning">Borrar</button>
                                             </div>
                                         </div>
