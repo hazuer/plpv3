@@ -618,6 +618,10 @@ LIMIT 50
 		// Quién y cuándo puso el estatus actual (logger): el último cambio real a ese estatus.
 		// Si nunca cambió (paquete nuevo), el registro inicial. Se ignoran las ediciones sin cambio de estatus.
 		$sql = "SELECT 
+			p.id_package,
+			p.id_status,
+			p.id_location,
+			cc.contact_name,
 			cp.parcel,
 			p.tracking,
 			p.folio,
@@ -626,7 +630,9 @@ LIMIT 50
 			l.location_desc,
 			lg.datelog AS status_date,
 			COALESCE(NULLIF(TRIM(u.full_name), ''), u.user) AS status_user,
-			(lg.old_id_status <> lg.new_id_status) AS status_changed
+			(lg.old_id_status <> lg.new_id_status) AS status_changed,
+			wa.authorization_date AS preconfirm_date,
+			wa.status AS preconfirm_status
 		FROM
 			package p 
 			INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact 
@@ -642,17 +648,89 @@ LIMIT 50
 				WHERE x.id_package = p.id_package AND x.new_id_status = CAST(p.id_status AS CHAR)
 			)
 			LEFT JOIN users u ON u.id = lg.id_user
+			-- Preconfirmación del cliente por WhatsApp (p_confirm.php): 1 = por atender, 2 = ya liberada ahí; una fila por paquete
+			LEFT JOIN waba_package_authorization wa ON wa.id_package = p.id_package
 		WHERE 
 			cc.phone = ? 
 			AND p.id_status NOT IN(3,4,8)";
 		$rst   = plpQuery($db, $sql, 's', [$phone10]);
 		$total = count($rst);
+		// Mismas condiciones que Paquetes: Mensaje Enviado (2) o Contactado (7), de la ubicación de la sesión
+		$ubicaciones = array_map('intval', explode(',', (string)($_SESSION['uLocation'] ?? '')));
+		foreach ($rst as &$g) {
+			$g['confirmable'] = in_array((int)$g['id_status'], [2, 7], true) && in_array((int)$g['id_location'], $ubicaciones, true);
+		}
+		unset($g);
 
 		$jsonRst = ['success' => false, 'data' => []];
 		if ($total >= 1) {
 			$jsonRst = ['success' => true, 'data' => $rst];
 		}
 		echo json_encode($jsonRst);
+	break;
+
+	// Confirmar paquetes desde el chat. Mismas reglas que pullConfirm (packageController.php): todos o ninguno.
+	case 'confirmPackagesChat':
+		$phone10     = substr(preg_replace('/\D/', '', $_POST['tophone'] ?? ''), -10);
+		$ids         = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_POST['idsx'] ?? ''))))));
+		$ubicaciones = array_map('intval', explode(',', (string)($_SESSION['uLocation'] ?? '')));
+		if (strlen($phone10) !== 10 || !$ids) {
+			echo json_encode(['success' => false, 'message' => 'Selecciona al menos una guía.']);
+			exit;
+		}
+
+		$conn = $db->getConnection();
+		mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT); // cualquier fallo deshace todo
+		try {
+			$conn->commit(); // cierra la lectura anterior para ver los datos actuales
+			$conn->begin_transaction();
+			$marks = implode(',', array_fill(0, count($ids), '?'));
+			$rows  = plpQuery($db,
+				"SELECT p.id_package, p.id_status, p.id_location, p.folio, p.note, cs.status_desc
+				FROM package p
+				INNER JOIN cat_contact cc ON cc.id_contact = p.id_contact
+				INNER JOIN cat_status cs ON cs.id_status = p.id_status
+				WHERE p.id_package IN ($marks) AND cc.phone = ?
+				FOR UPDATE",
+				str_repeat('i', count($ids)).'s', array_merge($ids, [$phone10])
+			);
+
+			$noDisponibles = '';
+			foreach ($rows as $p) {
+				if (!in_array((int)$p['id_location'], $ubicaciones, true)) {
+					$noDisponibles .= 'Folio: '.$p['folio'].", es de otra ubicación\n";
+				} elseif (!in_array((int)$p['id_status'], [2, 7], true)) {
+					$noDisponibles .= 'Folio: '.$p['folio'].', Estatus: '.$p['status_desc']."\n";
+				}
+			}
+			if ($noDisponibles !== '' || count($rows) !== count($ids)) {
+				$conn->rollback();
+				echo json_encode(['success' => false, 'message' => "No se confirmó ningún paquete, verifica su estatus:\n"
+					.($noDisponibles ?: "Alguna guía ya no corresponde a este número.\n")
+					."\nNota: solo se pueden confirmar paquetes con estatus Mensaje Enviado o Contactado."]);
+				exit;
+			}
+
+			$now   = date('Y-m-d H:i:s');
+			$nota  = 'Confirmó '.$_SESSION['uName'].' el día '.date('Y-m-d H:i');
+			$desc  = 'Confirmación de Paquete desde Chat '.(count($ids) === 1 ? 'Individual' : 'Grupal');
+			$idUser = (int)$_SESSION['uId'];
+			foreach ($rows as $p) {
+				plpQuery($db, 'INSERT INTO logger (datelog, id_package, id_user, new_id_status, old_id_status, desc_mov) VALUES (?, ?, ?, 5, ?, ?)',
+					'siiis', [$now, (int)$p['id_package'], $idUser, (int)$p['id_status'], $desc]);
+				plpQuery($db, 'UPDATE package SET id_status = 5, note = ? WHERE id_package = ?',
+					'si', [((string)$p['note'] === '' ? '' : $p['note'].', ').$nota, (int)$p['id_package']]);
+				// Si el cliente la había preconfirmado, sale de Paquetes Pre Confirmados (p_confirm.php)
+				plpQuery($db, 'UPDATE waba_package_authorization SET status = 2 WHERE id_package = ? AND status = 1', 'i', [(int)$p['id_package']]);
+			}
+			$conn->commit();
+			echo json_encode(['success' => true, 'message' => count($ids) === 1 ? '1 paquete confirmado' : count($ids).' paquetes confirmados']);
+		} catch (Exception $e) {
+			$conn->rollback();
+			error_log('confirmPackagesChat: '.$e->getMessage());
+			echo json_encode(['success' => false, 'message' => 'No se pudo confirmar, no se hizo ningún cambio.']);
+		}
+		exit;
 	break;
 
 	case 'phoneStats':

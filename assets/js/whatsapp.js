@@ -1168,17 +1168,70 @@ document.addEventListener("drop", function(e) {
             return [$titulo, $('<p class="chat-info-note">').text('No tiene guías pendientes.')];
         }
         const $lista = $('<ul class="chat-guides">');
+        const confirmables = guias.filter(g => g.confirmable);
         guias.forEach(g => {
             $('<li>').append(
+                g.confirmable && confirmables.length > 1
+                    ? $('<input type="checkbox" class="chat-guide-check">').attr('aria-label', `Seleccionar ${g.tracking}`).data('guia', g) : null,
                 $('<strong>').text(g.tracking),
                 $('<span class="chat-guide-status">').text(g.status_desc),
                 $('<span>').append('Folio ', $('<b>').css('color', g.marker || '').text(g.folio), document.createTextNode(` · ${g.parcel} · ${g.location_desc}`)),
                 g.status_date ? $('<span class="chat-guide-by">').text(
                     `${Number(g.status_changed) ? 'Cambió' : 'Registró'}: ${g.status_user || 'Sin usuario'} · ${fechaHora(g.status_date)}`
-                ) : null
+                ) : null,
+                g.preconfirm_date ? $('<span class="chat-guide-pre">').toggleClass('atendida', Number(g.preconfirm_status) !== 1).text(
+                    `✔ El cliente preconfirmó · ${fechaHora(g.preconfirm_date)}${Number(g.preconfirm_status) !== 1 ? ' (ya atendida)' : ''}`
+                ) : null,
+                g.confirmable ? $('<button type="button" class="btn btn-success btn-sm chat-guide-confirm">').text('Confirmar')
+                    .attr('aria-label', `Confirmar ${g.tracking}`).on('click', () => confirmarGuias([g])) : null
             ).appendTo($lista);
         });
-        return [$titulo, $lista];
+        if (confirmables.length < 2) return [$titulo, $lista];
+
+        // Confirmación grupal: solo si hay más de una guía por confirmar
+        const $checks = $lista.find('.chat-guide-check');
+        const $todas  = $('<input type="checkbox">');
+        const $grupo  = $('<button type="button" class="btn btn-success btn-sm">');
+        const actualizar = () => {
+            const n = $checks.filter(':checked').length;
+            $todas.prop({ checked: n === $checks.length, indeterminate: n > 0 && n < $checks.length });
+            $grupo.text(`Confirmar seleccionadas (${n})`).prop('disabled', n === 0);
+        };
+        $checks.on('change', actualizar);
+        $todas.on('change', function () { $checks.prop('checked', this.checked); actualizar(); });
+        $grupo.on('click', () => confirmarGuias($checks.filter(':checked').map((i, e) => $(e).data('guia')).get()));
+        actualizar();
+        return [$titulo, $('<div class="chat-guides-group">').append($('<label>').append($todas, ' Todas'), $grupo), $lista];
+    }
+
+    // Igual que "Confirmar" en Paquetes; en el registro queda como Chat Individual o Grupal
+    function confirmarGuias(guias) {
+        const tophone = currentPhone;
+        const folios  = guias.map(g => Number(g.folio)).sort((a, b) => a - b).join(', ');
+        swal({
+            title: guias.length === 1 ? 'Confirmar paquete 👍' : 'Confirmar paquetes 👍',
+            text: `Total: ${guias.length}\nTeléfono: ${tophone.slice(-10)}\nDestinatario: ${guias[0].contact_name || ''}\nFolios: ${folios}\n\n¿Está seguro?`,
+            icon: 'info',
+            buttons: ['Cancelar', 'Confirmar']
+        }).then(ok => {
+            if (!ok) return;
+            showSwal('Confirmando guías', 'Espere por favor...');
+            $('.swal-button-container').hide();
+            $.ajax({
+                url: baseController,
+                method: 'POST',
+                data: { option: 'confirmPackagesChat', tophone: tophone, idsx: guias.map(g => g.id_package).join(',') },
+                dataType: 'json'
+            }).done(r => {
+                swal(r.success ? 'Éxito' : 'Atención', r.message, r.success ? 'success' : 'warning');
+            }).fail(xhr => {
+                swal('Atención', (xhr.responseJSON || {}).message || 'No hubo respuesta del servidor. Revisa el estatus antes de intentar de nuevo.', 'warning');
+            }).always(() => {
+                if (currentPhone !== tophone) return;
+                infoPhone = null; // se vuelve a consultar para ver el estatus actual
+                cargarInfo();
+            });
+        });
     }
 
     function renderPhoneStats(d) {

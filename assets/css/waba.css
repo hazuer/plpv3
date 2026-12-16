@@ -347,7 +347,21 @@
 .chat-guides strong { font-weight: 700; }
 .chat-guides span { flex-basis: 100%; color: #56606b; font-size: 11px; }
 .chat-guides b { font-size: 13px; font-weight: 700; }
+.chat-guides-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+}
+.chat-guides-group label { margin: 0; font-size: 12px; cursor: pointer; }
+.chat-guides-group input,
+.chat-guide-check { width: 16px; height: 16px; margin: 1px 0 0; vertical-align: -3px; cursor: pointer; }
+.chat-guide-check + strong { flex: 1 1 auto; }
+.chat-info .btn-sm { padding: 3px 10px; font-size: 12px; }
+.chat-guide-confirm { margin: 3px 0 2px auto; }
 .chat-guides .chat-guide-by { color: #1b2333; }
+.chat-guides .chat-guide-pre { color: #0b6b3a; font-weight: 700; }
+.chat-guides .chat-guide-pre.atendida { color: #56606b; font-weight: 400; }
 .chat-guides .chat-guide-status { flex-basis: auto; color: #0b5e8a; font-weight: 600; }
 
 /* Historial del número */
