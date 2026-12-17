@@ -83,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 WHERE 1 
                     AND n.message_id LIKE 'wamid%' 
                     AND n.message_id IN ('".$message_id."') 
+                    AND p.id_status IN (1,2,6,7) 
                 ORDER BY p.id_package ASC";
 
                 $dtsPks = $db->select($sqlPackages);
@@ -107,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $listIdsP = implode(", ", $idsPks);
                     $sqlUpdatePackage = "UPDATE package SET 
                         n_date = '$nDate', n_user_id = '$n_user_id', id_status=$newStatusPackage 
-                        WHERE id_package IN ($listIdsP)";
+                        WHERE id_package IN ($listIdsP) AND id_status IN (1,2,6,7)";
                     $db->sqlPure($sqlUpdatePackage, false);
                 } 
             }
@@ -141,6 +142,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $token           = $infoLocation[0]['token'];
         $enableBot       = $infoLocation[0]['enable_bot'];
         logger("infoLocation: ".json_encode($infoLocation));
+
+        // Bot nuevo (Admin > Bot). Sin la columna bot_version o con valor 1 sigue el bot clásico de este archivo.
+        if ((int)($infoLocation[0]['bot_version'] ?? 1) === 2) {
+            require_once('includes/auth.php');
+            require_once('includes/bot.php');
+            // Meta recibe el 200 sin esperar la respuesta al cliente
+            ignore_user_abort(true);
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                litespeed_finish_request();
+            }
+            $locBot = $infoLocation[0];
+            $locBot['phone_number_id'] = $phoneNumberId;
+            foreach ($data['entry'][0]['changes'][0]['value']['messages'] as $msgBot) {
+                try {
+                    botProcesar($db, $locBot, $msgBot, $input);
+                } catch (\Throwable $e) {
+                    error_log('webhook-whatsapp: bot nuevo: '.$e->getMessage());
+                    // Si falló antes de guardarlo, que al menos el mensaje llegue al chat
+                    $idBot = webhookId($msgBot['id'] ?? '');
+                    if (empty($db->select("SELECT id_log FROM waba_callbacks WHERE message_id = '$idBot' LIMIT 1"))) {
+                        $txtBot = is_string($msgBot['text']['body'] ?? null) ? $msgBot['text']['body'] : '[UNSUPPORTED TYPE] '.webhookToken($msgBot['type'] ?? '');
+                        insertCallbackMessage($db, webhookDigits($msgBot['from'] ?? ''), $idBot, $txtBot, $input);
+                    }
+                }
+            }
+            exit;
+        }
 
         $message     = $data['entry'][0]['changes'][0]['value']['messages'][0];
         // Extraer datos básicos

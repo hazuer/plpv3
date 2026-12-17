@@ -17,6 +17,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Todas las acciones requieren sesión vigente (token, usuario activo y dispositivo autorizado)
 require_once('../includes/auth.php');
+require_once('../includes/bot.php');
 plpRequireApiRole($db, [PLP_ROLE_ADMIN, PLP_ROLE_CEDIS, PLP_ROLE_ROUTE]);
 
 function uploadMediaMeta($phoneNumberId, $tokenWaba, $fullFilePath){
@@ -457,6 +458,7 @@ LIMIT 50
 			$inserted = $db->sqlPure($sql, false);
 
 			if ($inserted) {
+				botAtendido($db, $tophone, $id_location);
 				$sql  = "INSERT INTO waba_user_buttons (phone, button_id, datelog, bot_active) 
         		VALUES ('$tophone', 'btn_horario', '$date', 0)";
     			$db->sqlPure($sql, false);
@@ -558,6 +560,9 @@ LIMIT 50
 			VALUES 
 			( '$date', '$wabaPhone', '$messageId',  '".addslashes($messageText)."', '".addslashes($rawJson)."', 1, '$date', $read_by, 'waba_response_to_user', $id_location, $sent_by )";
 		$ok = $db->sqlPure($sql,false);
+		if ($ok) {
+			botAtendido($db, $sendResponse['contacts'][0]['wa_id'] ?? '', $id_location);
+		}
 		echo json_encode([
 			'success' => $ok
 		]);

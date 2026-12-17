@@ -245,6 +245,34 @@ const loading = () => {
 	});
 }
 // Activar / desactivar bot de la ubicación actual (pestaña Bot de Admin; solo rol 1)
+// Admin > Bot: cambia entre bot clásico (1) y nuevo (2) en la ubicación de la sesión
+$(document).on("click", "#btn-bot-version", function () {
+	const $btn  = $(this);
+	const nuevo = Number($btn.data("version")) !== 2;
+	$btn.prop("disabled", true);
+	$.ajax({
+		url: `${base_url}/controllers/packageController.php`,
+		type: 'POST',
+		dataType: 'json',
+		data: { option: 'setBotVersion', version: nuevo ? 2 : 1, id_location: $btn.data("location") },
+	}).done(function (response) {
+		if (!response || response.success !== 'true') {
+			swal("Atención", (response && response.message) || "No fue posible cambiar el bot", "warning");
+			return;
+		}
+		$btn.data("version", nuevo ? 2 : 1)
+			.text(nuevo ? "Volver al bot clásico" : "Usar bot nuevo")
+			.toggleClass("btn-default", nuevo).toggleClass("btn-success", !nuevo);
+		$('#bot-version-status').text(nuevo ? "Bot nuevo" : "Bot clásico")
+			.toggleClass("badge-success", nuevo).toggleClass("badge-secondary", !nuevo);
+		swal(nuevo ? "Bot nuevo activado" : "Bot clásico activado", "", "success");
+	}).fail(function () {
+		swal("Error", "No fue posible cambiar el bot", "error");
+	}).always(function () {
+		$btn.prop("disabled", false);
+	});
+});
+
 $(document).on("click", "#onOffBot", function (e) {
 	e.preventDefault();
 	let $btn = $(this);

@@ -137,7 +137,12 @@ $htmlChat = '';
 $totalMensajeSinLeer=0;
 
 $idlx = $_SESSION['uLocation'];
+require_once(__DIR__.'/bot.php');
+$chatsPendientes = botPendientes($db, $idlx); // los que el bot nuevo dejó para una persona
 foreach ($chats as $chat) {
+    $atender = isset($chatsPendientes[$chat['sender_phone']])
+        ? "<span class='badge badge-danger'>Atender: ".htmlspecialchars((string)$chatsPendientes[$chat['sender_phone']], ENT_QUOTES, 'UTF-8')."</span> "
+        : '';
     // Obtener número sin prefijo
     $numero = substr($chat['sender_phone'], -10);
 
@@ -181,7 +186,7 @@ if ($locId == $idlx && !empty($contact_name)) {
         $htmlChat .= "<tr>
             <td>{$chat['sender_phone']}</td>
             <td>{$contact_name}</td>
-            <td>{$lastMessage}</td>
+            <td>{$atender}{$lastMessage}</td>
             <td>{$last_date}</td>
             <td style='text-align: center;'>
                 <div class='row'>
@@ -223,7 +228,7 @@ if ($locId == $idlx && !empty($contact_name)) {
             $htmlChat .= "<tr style=\"background-color:#FFB347;\">
                 <td>{$chat['sender_phone']}</td>
                 <td>No registrado</td>
-                <td>{$lastMessage}</td>
+                <td>{$atender}{$lastMessage}</td>
                 <td>{$last_date}</td>
                 <td style='text-align: center;'>
                     <div class='row'>

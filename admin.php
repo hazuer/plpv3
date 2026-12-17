@@ -17,9 +17,10 @@ if ((int)$_SESSION['uIdRole'] !== PLP_ROLE_ADMIN) {
 $catRoles     = $db->select("SELECT id_role, role_name FROM cat_roles ORDER BY id_role");
 $catLocations = $db->select("SELECT id_location, location_desc FROM cat_location ORDER BY id_location");
 $sessionLocId = (int)explode(',', (string)($_SESSION['uLocation'] ?? ''))[0];
-$rstBot       = $db->select("SELECT location_desc, enable_bot FROM cat_location WHERE id_location = $sessionLocId");
+$rstBot       = $db->select("SELECT * FROM cat_location WHERE id_location = $sessionLocId");
 $botEnabled   = (int)($rstBot[0]['enable_bot'] ?? 0) === 1;
 $botLocation  = $rstBot[0]['location_desc'] ?? '';
+$botNuevo     = (int)($rstBot[0]['bot_version'] ?? 1) === 2;
 ?>
 <!DOCTYPE html>
 <html lang="es-MX">
@@ -146,6 +147,12 @@ $botLocation  = $rstBot[0]['location_desc'] ?? '';
                                        <span id="bot-status" class="badge <?php echo $botEnabled ? 'badge-success' : 'badge-secondary'; ?>" style="font-size:13px;"><?php echo $botEnabled ? 'Bot activo' : 'Bot inactivo'; ?></span>
                                        <button type="button" id="onOffBot" class="btn <?php echo $botEnabled ? 'btn-danger' : 'btn-success'; ?>" data-enable="<?php echo $botEnabled ? 1 : 0; ?>" data-location="<?php echo $sessionLocId; ?>"><?php echo $botEnabled ? 'Desactivar Bot' : 'Activar Bot'; ?></button>
                                     </div>
+                                    <div class="admin-toolbar">
+                                       <b>Respuestas</b>
+                                       <span id="bot-version-status" class="badge <?php echo $botNuevo ? 'badge-success' : 'badge-secondary'; ?>" style="font-size:13px;"><?php echo $botNuevo ? 'Bot nuevo' : 'Bot clásico'; ?></span>
+                                       <button type="button" id="btn-bot-version" class="btn <?php echo $botNuevo ? 'btn-default' : 'btn-success'; ?>" data-version="<?php echo $botNuevo ? 2 : 1; ?>" data-location="<?php echo $sessionLocId; ?>"><?php echo $botNuevo ? 'Volver al bot clásico' : 'Usar bot nuevo'; ?></button>
+                                    </div>
+                                    <p class="text-muted">El bot nuevo contesta directo con el estatus real del paquete, se calla 12 horas cuando responde una persona y marca con <b>Atender</b> los chats que necesitan ayuda. El cambio solo aplica a esta ubicación.</p>
                                  </div>
                                  <div class="tab-pane fade" id="tab-reminders" role="tabpanel" aria-labelledby="tab-reminders-link" data-location="<?php echo $sessionLocId; ?>">
                                     <p class="text-muted mb-3">Envía ahora el recordatorio de recolección de J&amp;T solo a los clientes de <b><?php echo htmlspecialchars($botLocation); ?></b> (cambia de ubicación con el selector de la barra superior).

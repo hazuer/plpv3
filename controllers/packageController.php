@@ -1915,6 +1915,28 @@ async function sendMessageWhats(client, chatId, fullMessage, iconBot) {
 		$result = $db->update('cat_location',$data," `id_location` = $id_location");
 		echo json_encode($result);
 	break;
+
+	case 'setBotVersion':
+		// Solo Administrador (1). 1 = bot clásico, 2 = bot nuevo (includes/bot.php)
+		if (empty($_SESSION['uActive']) || (int)($_SESSION['uIdRole'] ?? 0) !== 1) {
+			echo json_encode(['success' => 'false', 'message' => 'No tienes permiso para cambiar el bot']);
+			break;
+		}
+		$version     = ((int)($_POST['version'] ?? 1) === 2) ? 2 : 1;
+		$id_location = (int)($_POST['id_location'] ?? 0);
+		if ($id_location <= 0) {
+			echo json_encode(['success' => 'false', 'message' => 'Ubicación inválida']);
+			break;
+		}
+		try {
+			$db->select('SELECT phone FROM waba_bot_state LIMIT 1'); // sin la tabla no se puede activar
+			$db->update('cat_location', ['bot_version' => $version], " `id_location` = $id_location");
+			echo json_encode(['success' => 'true']);
+		} catch (\Throwable $e) {
+			error_log('setBotVersion: '.$e->getMessage());
+			echo json_encode(['success' => 'false', 'message' => 'Falta ejecutar el SQL del bot nuevo en la base de datos.']);
+		}
+	break;
 }
 
 function cnmexCheckServiceTracking($d,&$arrayRst){
